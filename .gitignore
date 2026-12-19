@@ -22,3 +22,6 @@ storage
 
 # TypeScript incremental build cache
 tsconfig.tsbuildinfo
+
+# Netlify local link state
+.netlify

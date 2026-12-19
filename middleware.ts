@@ -3,19 +3,18 @@ import { authConfig } from "@/lib/auth.config";
 
 // Edge-safe auth instance (no Prisma adapter). Route protection lives in the
 // `authorized` callback of authConfig.
-export const { auth: middleware } = NextAuth(authConfig);
+const { auth } = NextAuth(authConfig);
 
-export default middleware((req) => {
+export default auth((req) => {
   const { pathname } = req.nextUrl;
   if (pathname === "/") {
-    const url = new URL("/crm/pipeline", req.nextUrl.origin);
-    return Response.redirect(url);
+    return Response.redirect(new URL("/crm", req.nextUrl.origin));
   }
   if (req.auth && pathname === "/login") {
-    return Response.redirect(new URL("/crm/pipeline", req.nextUrl.origin));
+    return Response.redirect(new URL("/crm", req.nextUrl.origin));
   }
 });
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: ["/((?!api/auth|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
 };
