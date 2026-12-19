@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/rbac";
 import { getSystrayActivities } from "@/lib/queries/systray";
-import { getUnreadCount } from "@/lib/queries/messages";
-import { getGroupUnreadTotal } from "@/lib/queries/groups";
+import { getCrmPulse } from "@/lib/queries/pulse";
 import { Navbar } from "@/components/shell/Navbar";
 import { FxOverlay } from "@/components/fx/FxOverlay";
 
@@ -10,12 +9,10 @@ export default async function ErpLayout({ children }: { children: React.ReactNod
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [{ items, badge }, dmUnread, groupUnread] = await Promise.all([
+  const [{ items, badge }, pulse] = await Promise.all([
     getSystrayActivities(user.id),
-    getUnreadCount(user.id),
-    getGroupUnreadTotal(user.id),
+    getCrmPulse(user.id),
   ]);
-  const unreadMessages = dmUnread + groupUnread;
 
   return (
     <div className="flex h-screen flex-col overflow-hidden">
@@ -30,7 +27,8 @@ export default async function ErpLayout({ children }: { children: React.ReactNod
         }}
         activities={items}
         activityBadge={badge}
-        unreadMessages={unreadMessages}
+        unreadMessages={pulse.unread}
+        initialPulseVersion={pulse.v}
       />
       <main className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</main>
       <FxOverlay />

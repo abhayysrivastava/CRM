@@ -111,25 +111,17 @@ export async function getGroupsForUser(userId: string): Promise<GroupSummary[]> 
   return summaries;
 }
 
-/** Total unread group messages across all the user's groups (for the navbar badge). */
+/** Total unread group messages across all the user's groups (single-query aggregate). */
 export async function getGroupUnreadTotal(userId: string): Promise<number> {
-  const memberships = await prisma.chatGroupMember.findMany({
-    where: { userId },
-    select: { groupId: true, lastReadAt: true },
-  });
-  if (memberships.length === 0) return 0;
-  const counts = await Promise.all(
-    memberships.map((m) =>
-      prisma.groupMessage.count({
-        where: {
-          groupId: m.groupId,
-          senderId: { not: userId },
-          ...(m.lastReadAt ? { createdAt: { gt: m.lastReadAt } } : {}),
-        },
-      })
-    )
-  );
-  return counts.reduce((a, b) => a + b, 0);
+  const rows = await prisma.$queryRaw<{ c: number }[]>`
+    SELECT COUNT(*)::int AS c
+    FROM "GroupMessage" gm
+    JOIN "ChatGroupMember" cgm ON cgm."groupId" = gm."groupId"
+    WHERE cgm."userId" = ${userId}
+      AND gm."senderId" <> ${userId}
+      AND (cgm."lastReadAt" IS NULL OR gm."createdAt" > cgm."lastReadAt")
+  `;
+  return rows[0]?.c ?? 0;
 }
 
 /** The shared thread of a group, oldest first — or null if the user isn't a member. */

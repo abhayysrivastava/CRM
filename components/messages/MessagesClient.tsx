@@ -189,10 +189,19 @@ export function MessagesClient({
     if (selectedGroupId) poll();
   }, [selectedGroupId, poll]);
 
-  // Poll for new messages / unread / typing changes.
+  // Poll for new messages / unread / typing changes only while the tab is visible.
   useEffect(() => {
-    const id = setInterval(poll, POLL_MS);
-    return () => clearInterval(id);
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") poll();
+    }, POLL_MS);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") poll();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [poll]);
 
   // Keep the thread scrolled to the newest message / typing bubble.

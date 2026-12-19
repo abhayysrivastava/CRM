@@ -31,29 +31,32 @@ export async function updateLead(
     data: data as never,
   });
 
-  // tracking
+  // tracking + automations in parallel to minimize round-trip latency
   const changes = await diffTrackedFields(
     before as unknown as Record<string, unknown>,
     after as unknown as Record<string, unknown>
   );
-  if (changes.length) await postTracking(leadId, actorId, changes);
+  const tasks: Promise<unknown>[] = [];
+  if (changes.length) tasks.push(postTracking(leadId, actorId, changes));
 
-  // automations
   if (data.stageId && data.stageId !== before.stageId) {
-    await runAutomations({
-      kind: "ON_STAGE_CHANGE",
-      lead: after,
-      actorId,
-      fromStageId: before.stageId,
-      toStageId: after.stageId,
-    });
+    tasks.push(
+      runAutomations({
+        kind: "ON_STAGE_CHANGE",
+        lead: after,
+        actorId,
+        fromStageId: before.stageId,
+        toStageId: after.stageId,
+      })
+    );
   }
   for (const f of TRACKED) {
     if (f === "stageId") continue;
     if (f in data && (data as never)[f] !== (before as never)[f]) {
-      await runAutomations({ kind: "ON_FIELD_CHANGE", lead: after, actorId, field: f });
+      tasks.push(runAutomations({ kind: "ON_FIELD_CHANGE", lead: after, actorId, field: f }));
     }
   }
+  if (tasks.length) await Promise.all(tasks);
 
   return after;
 }

@@ -77,11 +77,27 @@ export function KanbanBoard({
     const origin = ar ? { x: ar.left + ar.width / 2, y: ar.top + ar.height / 2 } : undefined;
 
     const prev = columns;
-    // optimistic move
+    // optimistic move — update leads, count, totalRevenue and activity progress immediately
     setColumns((cols) =>
       cols.map((c) => {
-        if (c.stage.id === card.stageId) return { ...c, leads: c.leads.filter((l) => l.id !== card.id), count: c.count - 1 };
-        if (c.stage.id === targetStageId) return { ...c, leads: [{ ...card, stageId: targetStageId }, ...c.leads], count: c.count + 1 };
+        if (c.stage.id === card.stageId) {
+          return {
+            ...c,
+            leads: c.leads.filter((l) => l.id !== card.id),
+            count: Math.max(0, c.count - 1),
+            totalRevenue: Math.max(0, c.totalRevenue - card.expectedRevenue),
+            progress: { ...c.progress, [card.activityState]: Math.max(0, c.progress[card.activityState] - 1) },
+          };
+        }
+        if (c.stage.id === targetStageId) {
+          return {
+            ...c,
+            leads: [{ ...card, stageId: targetStageId }, ...c.leads],
+            count: c.count + 1,
+            totalRevenue: c.totalRevenue + card.expectedRevenue,
+            progress: { ...c.progress, [card.activityState]: c.progress[card.activityState] + 1 },
+          };
+        }
         return c;
       })
     );
@@ -104,8 +120,8 @@ export function KanbanBoard({
         fx.won(origin); // fanfare + confetti at the drop point
         setWonCardId(card.id);
         setTimeout(() => setWonCardId(null), 2600);
+        router.refresh();
       }
-      router.refresh();
     });
   }
 

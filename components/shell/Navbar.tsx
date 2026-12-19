@@ -28,11 +28,13 @@ export function Navbar({
   activities,
   activityBadge,
   unreadMessages = 0,
+  initialPulseVersion = "",
 }: {
   user: NavUser;
   activities: SystrayActivity[];
   activityBadge: number;
   unreadMessages?: number;
+  initialPulseVersion?: string;
 }) {
   const pathname = usePathname();
   const isActive = (href: string) => pathname.startsWith(href);
@@ -110,7 +112,7 @@ export function Navbar({
         )}
 
         {/* Private chat — everyone */}
-        <MessagesBell initialUnread={unreadMessages} />
+        <MessagesBell initialUnread={unreadMessages} initialVersion={initialPulseVersion} />
 
         {/* Configuration — CEO / admin */}
         {canManageSettings(user.role) && (
