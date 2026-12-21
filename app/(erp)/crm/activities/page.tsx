@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Phone, Mail, Users, CheckSquare, RotateCw } from "lucide-react";
-import { getCurrentUser, leadScopeWhere, hasExecPortal } from "@/lib/rbac";
+import { getCurrentUser, leadScopeWhere, hasExecPortal, canViewTeam, resolveScope } from "@/lib/rbac";
+import { getPersonalMetrics } from "@/lib/queries/personalMetrics";
+import { PersonalMetricsWidget } from "@/components/crm/PersonalMetricsWidget";
 import { prisma } from "@/lib/db";
 import { parseSearchParams, buildWhere } from "@/lib/leads/search";
 import { getStagesLite, getSalespeople, getSavedFilters } from "@/lib/queries/meta";
@@ -36,7 +38,10 @@ export default async function ActivitiesPage({
   const scopeWhere = await leadScopeWhere(user);
   const where = buildWhere(state, user.id, scopeWhere);
 
-  const [leads, stages, salespeople, savedFilters] = await Promise.all([
+  const scope = await resolveScope(user);
+  const showTeamFilter = canViewTeam(user.role);
+
+  const [leads, stages, salespeople, savedFilters, personalMetrics, teamMembers] = await Promise.all([
     prisma.lead.findMany({
       where: { ...where, activities: { some: { doneAt: null } } },
       select: {
@@ -50,6 +55,14 @@ export default async function ActivitiesPage({
     getStagesLite(),
     getSalespeople(),
     getSavedFilters(user.id),
+    getPersonalMetrics(user.id, "today"),
+    showTeamFilter
+      ? prisma.user.findMany({
+          where: scope.all ? {} : { id: { in: scope.userIds } },
+          select: { id: true, name: true, email: true },
+          orderBy: { name: "asc" },
+        })
+      : Promise.resolve(undefined),
   ]);
 
   const colTotals: Record<string, number> = { CALL: 0, EMAIL: 0, MEETING: 0, TODO: 0, FOLLOW_UP: 0 };
@@ -82,6 +95,11 @@ export default async function ActivitiesPage({
       salespeople={salespeople}
     >
       <div className="h-full overflow-auto p-4 md:p-6">
+        <PersonalMetricsWidget
+          initialMetrics={personalMetrics}
+          currentUserId={user.id}
+          teamMembers={teamMembers}
+        />
         {/* Header + legend */}
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>

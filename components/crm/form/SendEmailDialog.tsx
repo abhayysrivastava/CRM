@@ -31,7 +31,12 @@ export function SendEmailDialog({
   const [body, setBody] = useState("<p></p>");
 
   function render(tpl: string) {
-    return tpl.replace(/\{\{\s*lead\.(\w+)\s*\}\}/g, (_m, k: string) => lead[k] ?? "");
+    return tpl
+      .replace(/\{\{\s*lead\.(\w+)\s*\}\}/g, (_m, k: string) => lead[k] ?? "")
+      .replace(/\{\{\s*lead_(\w+)\s*\}\}/g, (_m, k: string) => {
+        if (k === "name") return lead.name || lead.contactName || lead.institutionName || "";
+        return lead[k] ?? "";
+      });
   }
 
   function applyTemplate(id: string) {

@@ -8,6 +8,8 @@ import { Avatar } from "@/components/ui/avatar";
 import { useToast } from "@/components/ui/toast";
 import { Hl } from "@/components/brand/Highlight";
 import { setProfilePicture, removeProfilePicture } from "@/app/actions/account";
+import { PersonalMetricsWidget } from "@/components/crm/PersonalMetricsWidget";
+import type { PersonalMetrics } from "@/lib/queries/personalMetrics";
 
 const MAX_BYTES = 8 * 1024 * 1024; // 8 MiB
 
@@ -42,15 +44,19 @@ function putFile(uploadUrl: string, file: File, contentType: string): Promise<vo
 }
 
 export function ProfileClient({
+  userId,
   name,
   email,
   image,
   color,
+  initialMetrics,
 }: {
+  userId: string;
   name: string | null;
   email: string;
   image: string | null;
   color: number;
+  initialMetrics: PersonalMetrics;
 }) {
   const { toast } = useToast();
   const router = useRouter();
@@ -151,6 +157,10 @@ export function ProfileClient({
           JPG, PNG, GIF or WebP up to 8 MB. Your photo is visible to everyone in the CRM — on chat,
           the pipeline and reports.
         </p>
+      </div>
+
+      <div className="mt-4">
+        <PersonalMetricsWidget initialMetrics={initialMetrics} currentUserId={userId} />
       </div>
     </div>
   );

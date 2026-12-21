@@ -15,12 +15,12 @@ export function KanbanCard({
   card,
   overlay,
   won,
-  canEditChecklist = false,
+  currentUserId = "",
 }: {
   card: LeadCard;
   overlay?: boolean;
   won?: boolean;
-  canEditChecklist?: boolean;
+  currentUserId?: string;
 }) {
   const router = useRouter();
 
@@ -85,7 +85,9 @@ export function KanbanCard({
                 leadId={card.id}
                 total={card.checklistTotal}
                 done={card.checklistDone}
-                canEdit={canEditChecklist}
+                approved={card.checklistApproved}
+                currentUserId={currentUserId}
+                leadOwnerId={card.salesperson?.id ?? null}
               />
             </div>
           ) : (

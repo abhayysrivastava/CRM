@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getCurrentUser, resolveScope, scopeLeadWhere, canTransferLead, canManageChecklist } from "@/lib/rbac";
+import { getCurrentUser, resolveScope, scopeLeadWhere, canTransferLead } from "@/lib/rbac";
 import { getLeadDetail, getNeighbors } from "@/lib/leads/detail";
 import { parseSearchParams } from "@/lib/leads/search";
 import { getSalespeople, getTagsLite } from "@/lib/queries/meta";
@@ -54,7 +54,6 @@ export default async function LeadFormPage({
       meta={{ stages, salespeople, tags, templates }}
       meId={user.id}
       isAdmin={canTransferLead(user.role)}
-      canEditChecklist={canManageChecklist(user.role)}
       neighbors={neighbors}
       queryString={queryString}
     />

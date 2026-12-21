@@ -1,39 +1,64 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckSquare, Lock, Plus, Square, Trash2 } from "lucide-react";
+import { CheckCircle2, CheckSquare, Lock, Plus, Square, Trash2 } from "lucide-react";
 import { useToast } from "@/components/ui/toast";
-import type { ChecklistItemDTO } from "@/lib/services/checklist";
+import type { ChecklistItemDTO, ChecklistUserRef } from "@/lib/services/checklist";
 
-export type ChecklistItemView = Omit<ChecklistItemDTO, "completedAt"> & {
+export type ChecklistItemView = Omit<ChecklistItemDTO, "completedAt" | "owner" | "ownerId"> & {
+  ownerId?: string | null;
+  owner?: ChecklistUserRef;
   completedAt: string | Date | null;
 };
 
 type Props = {
   leadId: string;
   initialItems: ChecklistItemView[];
-  canEdit: boolean;
+  currentUserId: string;
+  leadOwnerId: string | null;
+  initialApproved?: boolean;
+  initialApprovedAt?: string | Date | null;
   compact?: boolean;
-  onChanged?: (items: ChecklistItemView[]) => void;
+  onChanged?: (items: ChecklistItemView[], approved?: boolean) => void;
 };
 
-export function ChecklistPanel({ leadId, initialItems, canEdit, compact = false, onChanged }: Props) {
+export function ChecklistPanel({
+  leadId,
+  initialItems,
+  currentUserId,
+  leadOwnerId,
+  initialApproved = false,
+  compact = false,
+  onChanged,
+}: Props) {
   const { toast } = useToast();
   const [items, setItems] = useState<ChecklistItemView[]>(initialItems);
+  const [approved, setApproved] = useState<boolean>(initialApproved);
   const [newTitle, setNewTitle] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [approving, setApproving] = useState(false);
 
   useEffect(() => {
     setItems(initialItems);
   }, [initialItems]);
 
+  useEffect(() => {
+    setApproved(initialApproved);
+  }, [initialApproved]);
+
   const doneCount = items.filter((i) => i.completed).length;
   const totalCount = items.length;
   const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+  const isAssignedSalesperson = Boolean(leadOwnerId && leadOwnerId === currentUserId);
+
+  function ownsItem(item: ChecklistItemView): boolean {
+    const effectiveOwner = item.ownerId ?? leadOwnerId ?? null;
+    return Boolean(effectiveOwner && effectiveOwner === currentUserId);
+  }
 
   async function toggle(item: ChecklistItemView) {
-    if (!canEdit || busyId === item.id) return;
+    if (!ownsItem(item) || busyId === item.id) return;
     const nextCompleted = !item.completed;
     const prev = items;
     const optimistic = items.map((i) => (i.id === item.id ? { ...i, completed: nextCompleted } : i));
@@ -53,7 +78,7 @@ export function ChecklistPanel({ leadId, initialItems, canEdit, compact = false,
         return;
       }
       setItems(data.items);
-      onChanged?.(data.items);
+      onChanged?.(data.items, approved);
     } catch {
       setItems(prev);
       toast({ kind: "danger", title: "Network error while updating checklist" });
@@ -64,7 +89,7 @@ export function ChecklistPanel({ leadId, initialItems, canEdit, compact = false,
 
   async function addItem(e: React.FormEvent) {
     e.preventDefault();
-    if (!canEdit || adding) return;
+    if (adding) return;
     const title = newTitle.trim();
     if (!title) return;
     setAdding(true);
@@ -82,7 +107,7 @@ export function ChecklistPanel({ leadId, initialItems, canEdit, compact = false,
       }
       setItems(data.items);
       setNewTitle("");
-      onChanged?.(data.items);
+      onChanged?.(data.items, approved);
     } catch {
       toast({ kind: "danger", title: "Network error while adding item" });
     } finally {
@@ -91,7 +116,7 @@ export function ChecklistPanel({ leadId, initialItems, canEdit, compact = false,
   }
 
   async function removeItem(item: ChecklistItemView) {
-    if (!canEdit || busyId === item.id) return;
+    if (!ownsItem(item) || busyId === item.id) return;
     const prev = items;
     setItems(items.filter((i) => i.id !== item.id));
     setBusyId(item.id);
@@ -107,12 +132,40 @@ export function ChecklistPanel({ leadId, initialItems, canEdit, compact = false,
         return;
       }
       setItems(data.items);
-      onChanged?.(data.items);
+      onChanged?.(data.items, approved);
     } catch {
       setItems(prev);
       toast({ kind: "danger", title: "Network error while removing item" });
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function toggleApproval(nextApproved: boolean) {
+    if (!isAssignedSalesperson || approving) return;
+    setApproving(true);
+    try {
+      const res = await fetch(`/api/leads/${leadId}/checklist/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approved: nextApproved }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ kind: "danger", title: data.error || "Only assigned salesperson can approve" });
+        return;
+      }
+      const next = Boolean(data.approval?.approved);
+      setApproved(next);
+      toast({
+        kind: "success",
+        title: next ? "Checklist approved & finalized" : "Checklist reopened",
+      });
+      onChanged?.(items, next);
+    } catch {
+      toast({ kind: "danger", title: "Network error while updating approval" });
+    } finally {
+      setApproving(false);
     }
   }
 
@@ -122,7 +175,7 @@ export function ChecklistPanel({ leadId, initialItems, canEdit, compact = false,
         <div className="flex items-center gap-2">
           <CheckSquare size={15} className="text-brand" />
           <h3 className="text-[12px] font-bold uppercase tracking-wider text-slate-600">
-            Salesperson Checklist
+            Checklist
           </h3>
           <span
             className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
@@ -133,17 +186,40 @@ export function ChecklistPanel({ leadId, initialItems, canEdit, compact = false,
           >
             {doneCount}/{totalCount}
           </span>
+          {approved && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+              <CheckCircle2 size={11} /> Approved
+            </span>
+          )}
         </div>
 
-        {!canEdit && (
-          <span
-            className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800"
-            title="Only Managers or above can edit checklist items"
-          >
-            <Lock size={11} />
-            Read-only (Manager+)
-          </span>
-        )}
+        <div>
+          {isAssignedSalesperson ? (
+            <button
+              type="button"
+              disabled={approving}
+              onClick={() => toggleApproval(!approved)}
+              className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11.5px] font-semibold transition ${
+                approved
+                  ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                  : "bg-brand text-white hover:opacity-95"
+              }`}
+            >
+              <CheckCircle2 size={12} />
+              {approved ? "Approved (Reopen)" : "Approve Checklist"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled
+              title="Only the assigned salesperson can approve and finalize this checklist"
+              className="inline-flex cursor-not-allowed items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11.5px] font-medium text-slate-500"
+            >
+              <Lock size={11} />
+              {approved ? "Approved by Salesperson" : "Approve Checklist"}
+            </button>
+          )}
+        </div>
       </div>
 
       {totalCount > 0 && (
@@ -159,12 +235,14 @@ export function ChecklistPanel({ leadId, initialItems, canEdit, compact = false,
 
       {items.length === 0 ? (
         <div className="rounded border border-dashed border-slate-200 px-3 py-3 text-[12px] text-slate-500">
-          No checklist items yet.
+          No checklist items yet. Add your first step below.
         </div>
       ) : (
         <ul className="divide-y divide-slate-100">
           {items.map((item) => {
-            const disabled = !canEdit || busyId === item.id;
+            const canEditItem = ownsItem(item);
+            const disabled = !canEditItem || busyId === item.id;
+            const ownerLabel = item.owner?.name || item.owner?.email;
             return (
               <li key={item.id} className="group flex items-center justify-between gap-2 py-1.5">
                 <button
@@ -172,16 +250,16 @@ export function ChecklistPanel({ leadId, initialItems, canEdit, compact = false,
                   disabled={disabled}
                   onClick={() => toggle(item)}
                   title={
-                    canEdit
+                    canEditItem
                       ? item.completed
                         ? "Mark incomplete"
                         : "Mark complete"
-                      : "Only Managers or above can edit checklist items"
+                      : `Only ${ownerLabel || "the item owner"} can edit this item`
                   }
                   className={`flex flex-1 items-center gap-2 text-left text-[13px] transition ${
-                    canEdit
+                    canEditItem
                       ? "cursor-pointer hover:text-slate-900"
-                      : "cursor-not-allowed opacity-80"
+                      : "cursor-not-allowed opacity-75"
                   }`}
                 >
                   {item.completed ? (
@@ -192,21 +270,19 @@ export function ChecklistPanel({ leadId, initialItems, canEdit, compact = false,
                   <span className={item.completed ? "text-slate-500 line-through" : "text-slate-800"}>
                     {item.title}
                   </span>
-                  {!canEdit && <Lock size={11} className="shrink-0 text-slate-400" />}
+                  {!canEditItem && <Lock size={11} className="shrink-0 text-slate-400" />}
                 </button>
 
-                {item.completed && item.completedBy && !compact && (
-                  <span className="hidden text-[11px] text-slate-400 sm:inline">
-                    {item.completedBy.name || item.completedBy.email}
-                  </span>
+                {ownerLabel && !compact && !canEditItem && (
+                  <span className="hidden text-[11px] text-slate-400 sm:inline">{ownerLabel}</span>
                 )}
 
-                {canEdit && (
+                {canEditItem && (
                   <button
                     type="button"
                     disabled={busyId === item.id}
                     onClick={() => removeItem(item)}
-                    title="Delete item"
+                    title="Delete your item"
                     className="rounded p-1 text-slate-400 opacity-0 transition hover:bg-red-50 hover:text-red-600 group-hover:opacity-100"
                   >
                     <Trash2 size={13} />
@@ -218,25 +294,23 @@ export function ChecklistPanel({ leadId, initialItems, canEdit, compact = false,
         </ul>
       )}
 
-      {canEdit && (
-        <form onSubmit={addItem} className="flex items-center gap-1.5 pt-1">
-          <input
-            type="text"
-            className="o-input flex-1 text-[12.5px]"
-            placeholder="Add checklist step…"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-          />
-          <button
-            type="submit"
-            disabled={adding || !newTitle.trim()}
-            className="o-btn o-btn-secondary px-2.5 py-1 text-[12px]"
-          >
-            <Plus size={13} />
-            Add
-          </button>
-        </form>
-      )}
+      <form onSubmit={addItem} className="flex items-center gap-1.5 pt-1">
+        <input
+          type="text"
+          className="o-input flex-1 text-[12.5px]"
+          placeholder="Add your checklist step…"
+          value={newTitle}
+          onChange={(e) => setNewTitle(e.target.value)}
+        />
+        <button
+          type="submit"
+          disabled={adding || !newTitle.trim()}
+          className="o-btn o-btn-secondary px-2.5 py-1 text-[12px]"
+        >
+          <Plus size={13} />
+          Add
+        </button>
+      </form>
     </div>
   );
 }

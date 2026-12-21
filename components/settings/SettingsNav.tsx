@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Plug, Columns3, Tags, Workflow, Mail, Users, KeyRound, UserCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type Scope = "all" | "settings" | "users";
+type Scope = "all" | "settings" | "templates" | "users";
 const ITEMS: { href: string; label: string; icon: typeof Plug; scope: Scope }[] = [
   { href: "/settings/profile", label: "My Profile", icon: UserCircle, scope: "all" },
   { href: "/settings/integrations", label: "My Integrations", icon: Plug, scope: "all" },
@@ -14,19 +14,25 @@ const ITEMS: { href: string; label: string; icon: typeof Plug; scope: Scope }[] 
   { href: "/settings/stages", label: "Stages", icon: Columns3, scope: "settings" },
   { href: "/settings/tags", label: "Tags", icon: Tags, scope: "settings" },
   { href: "/settings/automation", label: "Automation Rules", icon: Workflow, scope: "settings" },
-  { href: "/settings/templates", label: "Email Templates", icon: Mail, scope: "settings" },
+  { href: "/settings/templates", label: "Email Templates", icon: Mail, scope: "templates" },
 ];
 
 export function SettingsNav({
   canManageSettings = false,
+  canManageTemplates = false,
   canManageUsers = false,
 }: {
   canManageSettings?: boolean;
+  canManageTemplates?: boolean;
   canManageUsers?: boolean;
 }) {
   const pathname = usePathname();
-  const items = ITEMS.filter((it) =>
-    it.scope === "all" || (it.scope === "settings" && canManageSettings) || (it.scope === "users" && canManageUsers)
+  const items = ITEMS.filter(
+    (it) =>
+      it.scope === "all" ||
+      (it.scope === "settings" && canManageSettings) ||
+      (it.scope === "templates" && canManageTemplates) ||
+      (it.scope === "users" && canManageUsers)
   );
   return (
     <aside className="w-56 shrink-0 border-r border-gray-200 bg-white py-3">

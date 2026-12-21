@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { ChevronDown, LogOut, Settings, KeyRound, Plug, BarChart3, Users, UserCircle, GitBranch } from "lucide-react";
+import { ChevronDown, LogOut, Settings, KeyRound, Plug, BarChart3, Users, UserCircle, GitBranch, Mail } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { RoleBadge } from "@/components/ui/RoleBadge";
 import { Menu, MenuTrigger, MenuContent, MenuItem, MenuSeparator, MenuLabel } from "@/components/ui/menu";
 import { ActivitySystray } from "./ActivitySystray";
 import { MessagesBell } from "./MessagesBell";
 import { SoundToggle } from "./SoundToggle";
-import { canManageSettings, canManageUsers, canViewTeam, isExecutive, hasExecPortal } from "@/lib/roles";
+import { canManageSettings, canManageTemplates, canManageUsers, canViewTeam, isExecutive, hasExecPortal } from "@/lib/roles";
 import type { SystrayActivity } from "@/lib/queries/systray";
 import type { Role } from "@prisma/client";
 
@@ -165,6 +165,11 @@ export function Navbar({
             {canManageUsers(user.role) && (
               <MenuItem asChildHref="/settings/users">
                 <Users size={15} /> Users &amp; Teams
+              </MenuItem>
+            )}
+            {canManageTemplates(user.role) && !canManageSettings(user.role) && (
+              <MenuItem asChildHref="/settings/templates">
+                <Mail size={15} /> Email Templates
               </MenuItem>
             )}
             {canManageSettings(user.role) && (

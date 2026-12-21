@@ -9,6 +9,7 @@ import {
   requireCan,
   canManageUsers,
   canManageSettings,
+  canManageTemplates,
   ASSIGNABLE_ROLES,
   ROLE_COLOR,
 } from "@/lib/rbac";
@@ -168,7 +169,7 @@ const tplSchema = z.object({
 
 export async function upsertTemplate(id: string | null, input: unknown): Promise<ActionResult> {
   return run(async () => {
-    await requireAdmin();
+    await requireCan(canManageTemplates);
     const data = tplSchema.parse(input);
     if (id) await prisma.emailTemplate.update({ where: { id }, data });
     else await prisma.emailTemplate.create({ data });
@@ -179,7 +180,7 @@ export async function upsertTemplate(id: string | null, input: unknown): Promise
 
 export async function deleteTemplate(id: string): Promise<ActionResult> {
   return run(async () => {
-    await requireAdmin();
+    await requireCan(canManageTemplates);
     await prisma.emailTemplate.delete({ where: { id } });
     revalidatePath("/settings/templates");
     return { ok: true };

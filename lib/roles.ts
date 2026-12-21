@@ -69,7 +69,27 @@ export function canAssignLead(role: Role): boolean {
   return canTransferLead(role);
 }
 
-/** Only Manager and above may check/uncheck or edit salesperson pipeline checklists. */
+/** Manager and above may view, create, and edit email templates. */
+export function canManageTemplates(role: Role): boolean {
+  return role === "CEO" || role === "COO" || role === "ADMIN" || role === "MANAGER";
+}
+
+/** Every user may edit/manage only their own personal checklist items (ownerId === userId). */
+export function canManageChecklistItem(
+  userId: string,
+  itemOwnerId?: string | null,
+  leadSalespersonId?: string | null
+): boolean {
+  const effectiveOwner = itemOwnerId ?? leadSalespersonId ?? null;
+  return Boolean(effectiveOwner && effectiveOwner === userId);
+}
+
+/** ONLY the assigned salesperson on a lead may approve/finalize its checklist. */
+export function canApproveChecklist(userId: string, leadSalespersonId?: string | null): boolean {
+  return Boolean(leadSalespersonId && leadSalespersonId === userId);
+}
+
+/** @deprecated Use canManageChecklistItem / canApproveChecklist instead. */
 export function canManageChecklist(role: Role): boolean {
   return role === "CEO" || role === "COO" || role === "ADMIN" || role === "MANAGER";
 }

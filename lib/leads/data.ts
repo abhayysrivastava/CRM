@@ -19,7 +19,8 @@ export type LeadCard = {
   activityCount: number;
   checklistTotal: number;
   checklistDone: number;
-  checklistItems: { id: string; title: string; completed: boolean }[];
+  checklistApproved: boolean;
+  checklistItems: { id: string; ownerId: string | null; title: string; completed: boolean }[];
 };
 
 const CARD_SELECT = {
@@ -32,6 +33,7 @@ const CARD_SELECT = {
   color: true,
   calledOn: true,
   meetingOn: true,
+  checklistApproved: true,
   tags: { select: { id: true, name: true, color: true } },
   salesperson: { select: { id: true, name: true, email: true, image: true, color: true } },
   activities: {
@@ -40,7 +42,7 @@ const CARD_SELECT = {
     orderBy: { dueDate: "asc" as const },
   },
   checklistItems: {
-    select: { id: true, title: true, completed: true },
+    select: { id: true, ownerId: true, title: true, completed: true },
     orderBy: [{ sequence: "asc" as const }, { createdAt: "asc" as const }],
   },
 } satisfies Prisma.LeadSelect;
@@ -70,6 +72,7 @@ function toCard(l: Prisma.LeadGetPayload<{ select: typeof CARD_SELECT }>): LeadC
     activityCount: l.activities.length,
     checklistTotal: l.checklistItems.length,
     checklistDone: l.checklistItems.filter((i) => i.completed).length,
+    checklistApproved: l.checklistApproved,
     checklistItems: l.checklistItems,
   };
 }

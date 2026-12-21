@@ -43,7 +43,6 @@ export function LeadForm({
   meta,
   meId,
   isAdmin,
-  canEditChecklist = false,
   neighbors,
   queryString,
 }: {
@@ -51,7 +50,6 @@ export function LeadForm({
   meta: Meta;
   meId: string;
   isAdmin: boolean;
-  canEditChecklist?: boolean;
   neighbors: { prevId: string | null; nextId: string | null; index: number; total: number };
   queryString: string;
 }) {
@@ -371,7 +369,10 @@ export function LeadForm({
                 <ChecklistPanel
                   leadId={lead.id}
                   initialItems={lead.checklistItems ?? []}
-                  canEdit={canEditChecklist}
+                  currentUserId={meId}
+                  leadOwnerId={lead.salespersonId}
+                  initialApproved={lead.checklistApproved}
+                  initialApprovedAt={lead.checklistApprovedAt}
                 />
               </div>
 
@@ -430,7 +431,7 @@ export function LeadForm({
       <ScheduleActivityDialog leadId={lead.id} salespeople={meta.salespeople} defaultAssignee={form.salespersonId} open={actOpen} onOpenChange={setActOpen} />
       <SendEmailDialog
         leadId={lead.id}
-        lead={{ email: lead.email, contactName: lead.contactName, institutionName: lead.institutionName }}
+        lead={{ name: lead.name, email: lead.email, contactName: lead.contactName, institutionName: lead.institutionName }}
         templates={meta.templates}
         open={emailOpen}
         onOpenChange={setEmailOpen}

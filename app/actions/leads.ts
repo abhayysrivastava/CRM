@@ -100,7 +100,7 @@ export async function createLead(input: unknown): Promise<ActionResult<{ id: str
       },
     });
 
-    await ensureDefaultChecklist(lead.id);
+    await ensureDefaultChecklist(lead.id, ownerId);
     await runAutomations({ kind: "ON_CREATE", lead, actorId: user.id });
     triggerLeadSheetBackup(lead, user.id);
 
@@ -259,7 +259,7 @@ export async function importLeads(input: {
             salesperson: { select: { name: true, email: true } },
           },
         });
-        await ensureDefaultChecklist(created.id);
+        await ensureDefaultChecklist(created.id, created.salespersonId);
         triggerLeadSheetBackup(created, user.id);
         summary.created++;
         // record keys so later rows in the same file dedupe against this one

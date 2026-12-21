@@ -172,8 +172,10 @@ model User {
   groupMemberships ChatGroupMember[]
   groupMessages    GroupMessage[]    @relation("GroupMsgSender")
 
-  pipelines     Pipeline[]          @relation("PipelineOwner")
-  checklistDone LeadChecklistItem[] @relation("ChecklistCompletedBy")
+  pipelines          Pipeline[]          @relation("PipelineOwner")
+  checklistDone      LeadChecklistItem[] @relation("ChecklistCompletedBy")
+  checklistOwned     LeadChecklistItem[] @relation("ChecklistOwner")
+  checklistsApproved Lead[]              @relation("ChecklistApprovedBy")
 
   @@index([email])
   @@index([teamId])
@@ -358,15 +360,19 @@ model Lead {
   lostAt     DateTime?
   color      Int       @default(0) // kanban colour index
 
-  lastActivityAt DateTime? // used by inactivity automation
-  sheetSynced    Boolean   @default(false) // true once backed up to Google Sheets webhook
+  lastActivityAt        DateTime? // used by inactivity automation
+  sheetSynced           Boolean   @default(false) // true once backed up to Google Sheets webhook
+  checklistApproved     Boolean   @default(false)
+  checklistApprovedAt   DateTime?
+  checklistApprovedById String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  stage       Stage      @relation(fields: [stageId], references: [id])
-  salesperson User?      @relation("SalespersonLeads", fields: [salespersonId], references: [id])
-  calledBy    User?      @relation("LastCalledBy", fields: [calledById], references: [id])
+  stage               Stage               @relation(fields: [stageId], references: [id])
+  salesperson         User?               @relation("SalespersonLeads", fields: [salespersonId], references: [id])
+  calledBy            User?               @relation("LastCalledBy", fields: [calledById], references: [id])
+  checklistApprovedBy User?               @relation("ChecklistApprovedBy", fields: [checklistApprovedById], references: [id], onDelete: SetNull)
   tags        Tag[]      @relation("LeadTags")
   callLogs    CallLog[]
   meetings    Meeting[]
@@ -436,6 +442,7 @@ model Meeting {
 model LeadChecklistItem {
   id            String    @id @default(cuid())
   leadId        String
+  ownerId       String?
   title         String
   completed     Boolean   @default(false)
   sequence      Int       @default(0)
@@ -445,9 +452,11 @@ model LeadChecklistItem {
   updatedAt     DateTime  @updatedAt
 
   lead        Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  owner       User? @relation("ChecklistOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   completedBy User? @relation("ChecklistCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
 
   @@index([leadId])
+  @@index([ownerId])
   @@index([completed])
 }
 

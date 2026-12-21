@@ -7,6 +7,8 @@ import { getStagesLite, getSalespeople } from "@/lib/queries/meta";
 import { prisma } from "@/lib/db";
 import { TeamStats } from "@/components/crm/TeamStats";
 import { ExecutivePortal } from "@/components/crm/ExecutivePortal";
+import { PersonalMetricsWidget } from "@/components/crm/PersonalMetricsWidget";
+import { getPersonalMetrics } from "@/lib/queries/personalMetrics";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +21,15 @@ export default async function TeamPage({
   if (!canViewTeam(user.role)) redirect("/crm/pipeline");
 
   const scope = await resolveScope(user);
+
+  const [personalMetrics, scopedMembers] = await Promise.all([
+    getPersonalMetrics(user.id, "today"),
+    prisma.user.findMany({
+      where: scope.all ? {} : { id: { in: scope.userIds } },
+      select: { id: true, name: true, email: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
 
   // CEO & COO get the redesigned activity portal with the period switch.
   if (hasExecPortal(user.role)) {
@@ -37,6 +48,11 @@ export default async function TeamPage({
     const scopeLabel = scope.all ? "All offices, company-wide" : (team?.name ?? "Your office");
     return (
       <div className="h-full overflow-auto p-4 md:p-6">
+        <PersonalMetricsWidget
+          initialMetrics={personalMetrics}
+          currentUserId={user.id}
+          teamMembers={scopedMembers}
+        />
         <ExecutivePortal
           dashboard={dashboard}
           title={title}
@@ -54,6 +70,11 @@ export default async function TeamPage({
   const [stats, people] = await Promise.all([getTeamStats(scope), getTeamLeads(scope)]);
   return (
     <div className="h-full overflow-auto p-4 md:p-6">
+      <PersonalMetricsWidget
+        initialMetrics={personalMetrics}
+        currentUserId={user.id}
+        teamMembers={scopedMembers}
+      />
       <TeamStats stats={stats} people={people} />
     </div>
   );

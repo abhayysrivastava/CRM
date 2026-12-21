@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    await ensureDefaultChecklist(lead.id);
+    await ensureDefaultChecklist(lead.id, ownerId);
     await runAutomations({ kind: "ON_CREATE", lead, actorId: user.id });
 
     // Non-blocking Google Sheets backup right after lead save

@@ -2,27 +2,41 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckSquare, Lock } from "lucide-react";
+import { CheckCircle2, CheckSquare } from "lucide-react";
 import { ChecklistPanel, type ChecklistItemView } from "@/components/crm/ChecklistPanel";
 
 type Props = {
   leadId: string;
   total: number;
   done: number;
-  canEdit: boolean;
+  approved?: boolean;
+  currentUserId: string;
+  leadOwnerId: string | null;
 };
 
-export function ChecklistPopover({ leadId, total, done, canEdit }: Props) {
+export function ChecklistPopover({
+  leadId,
+  total,
+  done,
+  approved: initialApproved = false,
+  currentUserId,
+  leadOwnerId,
+}: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<ChecklistItemView[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [counts, setCounts] = useState({ total, done });
+  const [approved, setApproved] = useState(initialApproved);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setCounts({ total, done });
   }, [total, done]);
+
+  useEffect(() => {
+    setApproved(initialApproved);
+  }, [initialApproved]);
 
   useEffect(() => {
     if (!open) return;
@@ -44,6 +58,9 @@ export function ChecklistPopover({ leadId, total, done, canEdit }: Props) {
         if (res.ok) {
           const data = await res.json();
           setItems(data.items ?? []);
+          if (typeof data.approval?.approved === "boolean") {
+            setApproved(data.approval.approved);
+          }
         }
       } finally {
         setLoading(false);
@@ -63,42 +80,40 @@ export function ChecklistPopover({ leadId, total, done, canEdit }: Props) {
       <button
         type="button"
         onClick={toggleOpen}
-        title={
-          canEdit
-            ? `Salesperson checklist (${counts.done}/${counts.total})`
-            : `Salesperson checklist (${counts.done}/${counts.total}) — Read-only`
-        }
+        title={`Checklist (${counts.done}/${counts.total})${approved ? " · Approved" : ""}`}
         className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition ${
-          allDone
+          approved || allDone
             ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
             : counts.total > 0
               ? "bg-slate-100 text-slate-600 hover:bg-slate-200"
               : "text-slate-400 hover:bg-slate-100"
         }`}
       >
-        <CheckSquare size={12} />
+        {approved ? <CheckCircle2 size={12} /> : <CheckSquare size={12} />}
         <span>
           {counts.done}/{counts.total}
         </span>
-        {!canEdit && <Lock size={10} className="text-slate-400" />}
       </button>
 
       {open && (
-        <div className="absolute bottom-7 left-0 z-50 w-72 rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
+        <div className="absolute bottom-7 left-0 z-50 w-80 rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
           {loading ? (
             <div className="py-3 text-center text-[12px] text-slate-500">Loading checklist…</div>
           ) : (
             <ChecklistPanel
               leadId={leadId}
               initialItems={items ?? []}
-              canEdit={canEdit}
+              currentUserId={currentUserId}
+              leadOwnerId={leadOwnerId}
+              initialApproved={approved}
               compact
-              onChanged={(nextItems) => {
+              onChanged={(nextItems, nextApproved) => {
                 setItems(nextItems);
                 setCounts({
                   total: nextItems.length,
                   done: nextItems.filter((i) => i.completed).length,
                 });
+                if (typeof nextApproved === "boolean") setApproved(nextApproved);
                 router.refresh();
               }}
             />

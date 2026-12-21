@@ -30,9 +30,42 @@ function stripHtml(html: string): string {
 
 /**
  * Lightweight snapshot for multi-user live sync, navbar unread badge, and
- * toast/sound/browser push notifications.
+ * strictly user-scoped toast/sound/browser push notifications.
+ * Personal notifications ONLY trigger for:
+ *  - DMs / group chats the user participates in
+ *  - Leads explicitly assigned to the user (salespersonId === userId)
+ *  - Meetings on leads where the user is organizer/attendee
+ *  - Explicit @mentions of the user's name/email
  */
 export async function getCrmPulse(userId: string): Promise<CrmPulse> {
+  const me = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true, name: true },
+  });
+
+  const relevanceClauses: Array<Record<string, unknown>> = [
+    { lead: { salespersonId: userId } },
+    {
+      lead: {
+        meetings: {
+          some: {
+            status: { not: "CANCELLED" },
+            OR: [
+              { organizerId: userId },
+              ...(me?.email ? [{ attendees: { has: me.email } }] : []),
+            ],
+          },
+        },
+      },
+    },
+  ];
+  if (me?.email) {
+    relevanceClauses.push({ body: { contains: `@${me.email}`, mode: "insensitive" } });
+  }
+  if (me?.name && me.name.trim().length >= 2) {
+    relevanceClauses.push({ body: { contains: `@${me.name.trim()}`, mode: "insensitive" } });
+  }
+
   const [summaryRows, latestDm, latestGroup, latestActivityMsg] = await Promise.all([
     prisma.$queryRaw<{ v: string; unread: number }[]>`
       SELECT
@@ -109,8 +142,11 @@ export async function getCrmPulse(userId: string): Promise<CrmPulse> {
     `,
     prisma.message.findFirst({
       where: {
-        OR: [{ authorId: { not: userId } }, { authorId: null }],
-        lead: { active: true },
+        AND: [
+          { OR: [{ authorId: { not: userId } }, { authorId: null }] },
+          { lead: { active: true } },
+          { OR: relevanceClauses as never },
+        ],
       },
       orderBy: { createdAt: "desc" },
       select: {

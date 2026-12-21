@@ -1,4 +1,4 @@
-import { getCurrentUser, leadScopeWhere, canManageChecklist, canAssignLead } from "@/lib/rbac";
+import { getCurrentUser, leadScopeWhere, canAssignLead } from "@/lib/rbac";
 import { parseSearchParams } from "@/lib/leads/search";
 import { getPipeline } from "@/lib/leads/data";
 import { getSalespeople, getSavedFilters } from "@/lib/queries/meta";
@@ -53,7 +53,7 @@ export default async function PipelinePage({
           columns={columns}
           salespeople={salespeople}
           isAdmin={!!current?.canEdit}
-          canEditChecklist={canManageChecklist(user.role)}
+          currentUserId={user.id}
           pipelineId={current?.id ?? ""}
         />
       </ViewShell>

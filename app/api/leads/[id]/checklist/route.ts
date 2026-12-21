@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { AuthError, canManageChecklist, requireUser, resolveScope } from "@/lib/rbac";
+import { AuthError, canApproveChecklist, requireUser, resolveScope } from "@/lib/rbac";
 import {
   createChecklistItem,
   deleteChecklistItem,
+  getChecklistApprovalState,
   listLeadChecklist,
+  setChecklistApproval,
   updateChecklistItem,
 } from "@/lib/services/checklist";
 
@@ -17,14 +19,14 @@ async function checkLeadAccess(leadId: string) {
     select: { id: true, salespersonId: true },
   });
   if (!lead) {
-    return { error: NextResponse.json({ error: "Lead not found" }, { status: 404 }), user };
+    return { error: NextResponse.json({ error: "Lead not found" }, { status: 404 }), user, lead: null };
   }
   const scope = await resolveScope(user);
   const inScope = scope.all || (lead.salespersonId != null && scope.userIds.includes(lead.salespersonId));
   if (!inScope) {
-    return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }), user };
+    return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }), user, lead: null };
   }
-  return { error: null, user };
+  return { error: null, user, lead };
 }
 
 export async function GET(
@@ -33,13 +35,19 @@ export async function GET(
 ) {
   try {
     const { id } = params;
-    const { error, user } = await checkLeadAccess(id);
-    if (error) return error;
+    const { error, user, lead } = await checkLeadAccess(id);
+    if (error || !lead) return error!;
 
-    const items = await listLeadChecklist(id);
+    const [items, approval] = await Promise.all([
+      listLeadChecklist(id),
+      getChecklistApprovalState(id),
+    ]);
+
     return NextResponse.json({
       ok: true,
-      canEdit: canManageChecklist(user.role),
+      currentUserId: user.id,
+      canApprove: canApproveChecklist(user.id, lead.salespersonId),
+      approval,
       items,
     });
   } catch (err) {
@@ -59,22 +67,34 @@ export async function POST(
 ) {
   try {
     const { id } = params;
-    const { error, user } = await checkLeadAccess(id);
-    if (error) return error;
+    const { error, user, lead } = await checkLeadAccess(id);
+    if (error || !lead) return error!;
 
-    if (!canManageChecklist(user.role)) {
-      return NextResponse.json(
-        { error: "Forbidden: Only Managers or above can modify salesperson checklists." },
-        { status: 403 }
-      );
+    const body = (await req.json()) as { title?: unknown; action?: unknown; approved?: unknown };
+
+    // Handle checklist approval if invoked via POST action
+    if (body.action === "approve" || body.action === "unapprove") {
+      const approved = body.action === "approve" ? true : Boolean(body.approved);
+      const result = await setChecklistApproval(id, user.id, approved);
+      if (result.status === "forbidden") {
+        return NextResponse.json(
+          { error: "Forbidden: Only the assigned salesperson can approve and finalize their checklist." },
+          { status: 403 }
+        );
+      }
+      if (result.status === "not_found") {
+        return NextResponse.json({ error: "Lead not found" }, { status: 404 });
+      }
+      const items = await listLeadChecklist(id);
+      return NextResponse.json({ ok: true, approval: result.approval, items });
     }
 
-    const body = (await req.json()) as { title?: unknown };
     if (typeof body.title !== "string" || !body.title.trim()) {
       return NextResponse.json({ error: "Checklist item title is required" }, { status: 400 });
     }
 
-    const item = await createChecklistItem(id, body.title);
+    // Every user creates & owns their own checklist items (ownerId === currentUser.id)
+    const item = await createChecklistItem(id, user.id, body.title);
     const items = await listLeadChecklist(id);
     return NextResponse.json({ ok: true, item, items }, { status: 201 });
   } catch (err) {
@@ -94,32 +114,54 @@ export async function PATCH(
 ) {
   try {
     const { id } = params;
-    const { error, user } = await checkLeadAccess(id);
-    if (error) return error;
+    const { error, user, lead } = await checkLeadAccess(id);
+    if (error || !lead) return error!;
 
-    if (!canManageChecklist(user.role)) {
-      return NextResponse.json(
-        { error: "Forbidden: Only Managers or above can modify salesperson checklists." },
-        { status: 403 }
-      );
+    const body = (await req.json()) as {
+      action?: unknown;
+      approved?: unknown;
+      itemId?: unknown;
+      completed?: unknown;
+      title?: unknown;
+    };
+
+    if (body.action === "approve" || body.action === "unapprove") {
+      const approved = body.action === "approve";
+      const result = await setChecklistApproval(id, user.id, approved);
+      if (result.status === "forbidden") {
+        return NextResponse.json(
+          { error: "Forbidden: Only the assigned salesperson can approve and finalize their checklist." },
+          { status: 403 }
+        );
+      }
+      if (result.status === "not_found") {
+        return NextResponse.json({ error: "Lead not found" }, { status: 404 });
+      }
+      const items = await listLeadChecklist(id);
+      return NextResponse.json({ ok: true, approval: result.approval, items });
     }
 
-    const body = (await req.json()) as { itemId?: unknown; completed?: unknown; title?: unknown };
     if (typeof body.itemId !== "string" || !body.itemId) {
       return NextResponse.json({ error: "itemId is required" }, { status: 400 });
     }
 
-    const item = await updateChecklistItem(id, body.itemId, user.id, {
+    const res = await updateChecklistItem(id, body.itemId, user.id, lead.salespersonId, {
       ...(typeof body.completed === "boolean" ? { completed: body.completed } : {}),
       ...(typeof body.title === "string" ? { title: body.title } : {}),
     });
 
-    if (!item) {
+    if (res.status === "not_found") {
       return NextResponse.json({ error: "Checklist item not found" }, { status: 404 });
+    }
+    if (res.status === "forbidden") {
+      return NextResponse.json(
+        { error: "Forbidden: You can only edit or check your own checklist items." },
+        { status: 403 }
+      );
     }
 
     const items = await listLeadChecklist(id);
-    return NextResponse.json({ ok: true, item, items });
+    return NextResponse.json({ ok: true, item: res.item, items });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: 401 });
@@ -137,15 +179,8 @@ export async function DELETE(
 ) {
   try {
     const { id } = params;
-    const { error, user } = await checkLeadAccess(id);
-    if (error) return error;
-
-    if (!canManageChecklist(user.role)) {
-      return NextResponse.json(
-        { error: "Forbidden: Only Managers or above can modify salesperson checklists." },
-        { status: 403 }
-      );
-    }
+    const { error, user, lead } = await checkLeadAccess(id);
+    if (error || !lead) return error!;
 
     let itemId = req.nextUrl.searchParams.get("itemId") || "";
     if (!itemId) {
@@ -161,9 +196,15 @@ export async function DELETE(
       return NextResponse.json({ error: "itemId is required" }, { status: 400 });
     }
 
-    const deleted = await deleteChecklistItem(id, itemId);
-    if (!deleted) {
+    const status = await deleteChecklistItem(id, itemId, user.id, lead.salespersonId);
+    if (status === "not_found") {
       return NextResponse.json({ error: "Checklist item not found" }, { status: 404 });
+    }
+    if (status === "forbidden") {
+      return NextResponse.json(
+        { error: "Forbidden: You can only delete your own checklist items." },
+        { status: 403 }
+      );
     }
 
     const items = await listLeadChecklist(id);
