@@ -354,6 +354,7 @@ model Lead {
   color      Int       @default(0) // kanban colour index
 
   lastActivityAt DateTime? // used by inactivity automation
+  sheetSynced    Boolean   @default(false) // true once backed up to Google Sheets webhook
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

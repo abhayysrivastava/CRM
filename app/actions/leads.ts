@@ -7,6 +7,7 @@ import { requireUser, requireCan, canTransferLead, canDeleteLead, resolveScope, 
 import { run, type ActionResult } from "@/lib/actionResult";
 import { updateLead, markLost, markWon } from "@/lib/services/lead";
 import { ensureDefaultChecklist } from "@/lib/services/checklist";
+import { triggerLeadSheetBackup } from "@/lib/services/googleSheets";
 import { runAutomations } from "@/lib/automation/engine";
 
 const institutionTypeEnum = z.enum(["SCHOOL", "COLLEGE", "UNIVERSITY", "COACHING", "OTHER"]);
@@ -93,10 +94,15 @@ export async function createLead(input: unknown): Promise<ActionResult<{ id: str
         ...(data.tagIds?.length ? { tags: { connect: data.tagIds.map((id) => ({ id })) } } : {}),
         followers: { create: { userId: user.id } },
       },
+      include: {
+        stage: { select: { name: true } },
+        salesperson: { select: { name: true, email: true } },
+      },
     });
 
     await ensureDefaultChecklist(lead.id);
     await runAutomations({ kind: "ON_CREATE", lead, actorId: user.id });
+    triggerLeadSheetBackup(lead);
 
     revalidatePath("/crm/pipeline");
     revalidatePath("/crm/leads");
@@ -248,8 +254,13 @@ export async function importLeads(input: {
             lastActivityAt: new Date(),
             followers: { create: { userId: user.id } },
           },
+          include: {
+            stage: { select: { name: true } },
+            salesperson: { select: { name: true, email: true } },
+          },
         });
         await ensureDefaultChecklist(created.id);
+        triggerLeadSheetBackup(created);
         summary.created++;
         // record keys so later rows in the same file dedupe against this one
         if (input.skipDuplicates) {
