@@ -1,15 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Search, Send, MessagesSquare, Paperclip, Download, File as FileIcon, Megaphone, Users,
-  Plus, UserPlus, Pencil, LogOut, Trash2, Settings2, Check, X,
+  Plus, UserPlus, Pencil, LogOut, Trash2, Settings2, Check, X, Volume2, VolumeX, Bell, BellOff,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { RoleBadge } from "@/components/ui/RoleBadge";
 import { Dialog } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/toast";
 import { ROLE_LABEL } from "@/lib/roles";
+import { isChatSoundMuted, setChatSoundMuted, playChatNotification } from "@/lib/fx";
+import {
+  setActiveChatThread,
+  notifyIncomingUpdate,
+  seedSeenNotification,
+  getNotificationPermission,
+  requestNotificationPermission,
+} from "@/lib/notifications";
 import { sendDirectMessage, broadcastMessage, confirmAttachment } from "@/app/actions/messages";
 import {
   createGroup, sendGroupMessage, confirmGroupAttachment, renameGroup,
@@ -106,20 +115,27 @@ export function MessagesClient({
   broadcastGroups = [],
   initialGroups = [],
   canCreateGroups = false,
+  initialWith = null,
+  initialGroup = null,
 }: {
   meId: string;
   initialConversations: Conversation[];
   broadcastGroups?: BroadcastGroup[];
   initialGroups?: GroupSummary[];
   canCreateGroups?: boolean;
+  initialWith?: string | null;
+  initialGroup?: string | null;
 }) {
   const { toast } = useToast();
+  const searchParams = useSearchParams();
   const [conversations, setConversations] = useState<Conversation[]>(initialConversations);
   const [groups, setGroups] = useState<GroupSummary[]>(initialGroups);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(initialWith);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(initialWith ? null : initialGroup);
   const [broadcast, setBroadcast] = useState<BroadcastGroup | null>(null);
+  const [chatMuted, setChatMuted] = useState(false);
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | "unsupported">("default");
 
   const [thread, setThread] = useState<ChatMessage[]>([]);
   const [groupThread, setGroupThread] = useState<GroupChatMessage[]>([]);
@@ -153,6 +169,42 @@ export function MessagesClient({
   selectedRef.current = selectedId;
   groupRef.current = selectedGroupId;
 
+  // Track active chat thread for sound/toast suppression + deep-link via ?with / ?group.
+  useEffect(() => {
+    setActiveChatThread(selectedId ? `dm:${selectedId}` : selectedGroupId ? `grp:${selectedGroupId}` : null);
+    return () => setActiveChatThread(null);
+  }, [selectedId, selectedGroupId]);
+
+  useEffect(() => {
+    const w = searchParams.get("with");
+    const g = searchParams.get("group");
+    if (w) {
+      setBroadcast(null);
+      setSelectedGroupId(null);
+      setSelectedId(w);
+    } else if (g) {
+      setBroadcast(null);
+      setSelectedId(null);
+      setSelectedGroupId(g);
+    }
+  }, [searchParams]);
+
+  // Seed seen message IDs and sync audio/notification settings on mount.
+  useEffect(() => {
+    for (const c of initialConversations) {
+      if (c.lastId) seedSeenNotification(`dm:${c.lastId}`);
+    }
+    for (const g of initialGroups) {
+      if (g.lastId) seedSeenNotification(`grp:${g.lastId}`);
+    }
+    setChatMuted(isChatSoundMuted());
+    setNotifPerm(getNotificationPermission());
+    const onSoundChange = () => setChatMuted(isChatSoundMuted());
+    window.addEventListener("crm-sound-change", onSoundChange);
+    return () => window.removeEventListener("crm-sound-change", onSoundChange);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const poll = useCallback(async () => {
     const dm = selectedRef.current;
     const grp = groupRef.current;
@@ -163,19 +215,89 @@ export function MessagesClient({
       const res = await fetch(url, { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
-      if (Array.isArray(data.conversations)) setConversations(data.conversations);
-      if (Array.isArray(data.groups)) setGroups(data.groups);
+      if (Array.isArray(data.conversations)) {
+        setConversations(data.conversations);
+        for (const c of data.conversations as Conversation[]) {
+          if (c.lastId && c.unread > 0 && !c.lastFromMe && c.lastAt) {
+            notifyIncomingUpdate(
+              {
+                id: `dm:${c.lastId}`,
+                kind: "message",
+                title: c.user.name,
+                preview: c.lastBody || "New message",
+                href: `/crm/messages?with=${encodeURIComponent(c.user.id)}`,
+                at: c.lastAt,
+                activeChatKey: `dm:${c.user.id}`,
+              },
+              toast
+            );
+          }
+        }
+      }
+      if (Array.isArray(data.groups)) {
+        setGroups(data.groups);
+        for (const g of data.groups as GroupSummary[]) {
+          if (g.lastId && g.unread > 0 && g.lastSender !== "You" && g.lastAt) {
+            notifyIncomingUpdate(
+              {
+                id: `grp:${g.lastId}`,
+                kind: "message",
+                title: `${g.lastSender || "Team"} · ${g.name}`,
+                preview: g.lastBody || "New group message",
+                href: `/crm/messages?group=${encodeURIComponent(g.id)}`,
+                at: g.lastAt,
+                activeChatKey: `grp:${g.id}`,
+              },
+              toast
+            );
+          }
+        }
+      }
       if (dm && dm === selectedRef.current) {
-        if (Array.isArray(data.thread)) setThread(data.thread);
+        if (Array.isArray(data.thread)) {
+          setThread(data.thread);
+          const newest = (data.thread as ChatMessage[]).at(-1);
+          if (newest && !newest.mine) {
+            notifyIncomingUpdate(
+              {
+                id: `dm:${newest.id}`,
+                kind: "message",
+                title:
+                  (data.conversations as Conversation[] | undefined)?.find((x) => x.user.id === dm)?.user.name ||
+                  "New message",
+                preview: newest.body?.trim() || (newest.file ? `📎 ${newest.file.name}` : "New message"),
+                href: `/crm/messages?with=${encodeURIComponent(dm)}`,
+                at: newest.createdAt,
+                activeChatKey: `dm:${dm}`,
+              },
+              toast
+            );
+          }
+        }
         setPeerTyping(!!data.typing);
       }
       if (grp && grp === groupRef.current && Array.isArray(data.groupThread)) {
         setGroupThread(data.groupThread);
+        const newest = (data.groupThread as GroupChatMessage[]).at(-1);
+        if (newest && !newest.mine) {
+          notifyIncomingUpdate(
+            {
+              id: `grp:${newest.id}`,
+              kind: "message",
+              title: newest.senderName,
+              preview: newest.body?.trim() || (newest.file ? `📎 ${newest.file.name}` : "New group message"),
+              href: `/crm/messages?group=${encodeURIComponent(grp)}`,
+              at: newest.createdAt,
+              activeChatKey: `grp:${grp}`,
+            },
+            toast
+          );
+        }
       }
     } catch {
       /* transient — next poll will retry */
     }
-  }, []);
+  }, [toast]);
 
   // Load the thread when a conversation / group is opened.
   useEffect(() => {
@@ -428,7 +550,55 @@ export function MessagesClient({
       {/* conversation list */}
       <aside className="flex w-72 shrink-0 flex-col border-r border-gray-200 bg-white">
         <div className="border-b border-gray-200 px-3 py-3">
-          <h1 className="font-display text-md font-extrabold text-gray-900">Messages</h1>
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="font-display text-md font-extrabold text-gray-900">Messages</h1>
+            <div className="flex items-center gap-1">
+              {notifPerm !== "unsupported" && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const p = await requestNotificationPermission();
+                    setNotifPerm(p);
+                    if (p === "granted") toast({ title: "Desktop alerts enabled" });
+                    else if (p === "denied") {
+                      toast({
+                        kind: "warning",
+                        title: "Desktop alerts blocked",
+                        message: "Allow notifications for this site in browser settings.",
+                      });
+                    }
+                  }}
+                  title={
+                    notifPerm === "granted"
+                      ? "Desktop alerts enabled"
+                      : notifPerm === "denied"
+                        ? "Desktop alerts blocked in browser settings"
+                        : "Enable desktop notifications"
+                  }
+                  className={`rounded p-1.5 transition hover:bg-gray-100 ${
+                    notifPerm === "granted" ? "text-brand" : "text-gray-400 hover:text-gray-700"
+                  }`}
+                >
+                  {notifPerm === "denied" ? <BellOff size={15} /> : <Bell size={15} />}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !chatMuted;
+                  setChatSoundMuted(next);
+                  setChatMuted(next);
+                  if (!next) playChatNotification();
+                }}
+                title={chatMuted ? "Chat notification sound muted" : "Chat notification sound on"}
+                className={`rounded p-1.5 transition hover:bg-gray-100 ${
+                  chatMuted ? "text-gray-400 hover:text-gray-700" : "text-brand"
+                }`}
+              >
+                {chatMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+              </button>
+            </div>
+          </div>
           <div className="mt-2 flex items-center gap-2 rounded-o bg-gray-100 px-2 py-1.5">
             <Search size={14} className="text-gray-400" />
             <input

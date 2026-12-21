@@ -34,10 +34,12 @@ export function ListView({
   rows,
   groupBy,
   meta,
+  canAssign = true,
 }: {
   rows: LeadRow[];
   groupBy?: GroupByKey;
   meta: Meta;
+  canAssign?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -118,12 +120,16 @@ export function ListView({
           <Menu>
             <MenuTrigger className="o-btn o-btn-secondary py-1">Actions</MenuTrigger>
             <MenuContent>
-              <MenuLabel>Assign to</MenuLabel>
-              {meta.salespeople.map((u) => (
-                <MenuItem key={u.id} onSelect={() => doBulk(() => bulkAssign(ids, u.id))}>
-                  {u.name || u.email}
-                </MenuItem>
-              ))}
+              {canAssign && (
+                <>
+                  <MenuLabel>Assign to</MenuLabel>
+                  {meta.salespeople.map((u) => (
+                    <MenuItem key={u.id} onSelect={() => doBulk(() => bulkAssign(ids, u.id))}>
+                      {u.name || u.email}
+                    </MenuItem>
+                  ))}
+                </>
+              )}
               <MenuLabel>Change stage</MenuLabel>
               {meta.stages.map((s) => (
                 <MenuItem key={s.id} onSelect={() => doBulk(() => bulkChangeStage(ids, s.id))}>

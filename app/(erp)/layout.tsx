@@ -29,6 +29,8 @@ export default async function ErpLayout({ children }: { children: React.ReactNod
         activityBadge={badge}
         unreadMessages={pulse.unread}
         initialPulseVersion={pulse.v}
+        initialLatestMsgId={pulse.latestMsg?.id ?? null}
+        initialLatestUpdateId={pulse.latestUpdate?.id ?? null}
       />
       <main className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</main>
       <FxOverlay />

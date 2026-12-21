@@ -16,6 +16,8 @@ export {
   canManageSettings,
   canManageUsers,
   canTransferLead,
+  canAssignLead,
+  canManageChecklist,
   canDeleteLead,
   canViewTeam,
   isExecutive,

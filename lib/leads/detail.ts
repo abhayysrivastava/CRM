@@ -20,6 +20,10 @@ export async function getLeadDetail(id: string) {
         orderBy: { calledAt: "desc" },
       },
       meetings: { orderBy: { start: "desc" } },
+      checklistItems: {
+        include: { completedBy: { select: { id: true, name: true, email: true } } },
+        orderBy: [{ sequence: "asc" }, { createdAt: "asc" }],
+      },
       messages: {
         include: { author: { select: { id: true, name: true, email: true, image: true, color: true } } },
         orderBy: { createdAt: "desc" },

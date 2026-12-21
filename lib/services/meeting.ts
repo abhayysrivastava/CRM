@@ -101,7 +101,7 @@ export async function updateMeeting(
     data: {
       ...(data.title ? { title: data.title } : {}),
       ...(data.description !== undefined ? { description: data.description } : {}),
-      ...(data.start ? { start: data.start } : {}),
+      ...(data.start ? { start: data.start, reminderSent: false } : {}),
       ...(data.end ? { end: data.end } : {}),
       ...(data.attendees ? { attendees: data.attendees } : {}),
       ...(data.location !== undefined ? { location: data.location } : {}),

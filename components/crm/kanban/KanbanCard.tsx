@@ -5,12 +5,23 @@ import { Phone, CalendarClock } from "lucide-react";
 import type { LeadCard } from "@/lib/leads/data";
 import { PriorityStars, TagPill } from "@/components/crm/bits";
 import { ActivityPopover } from "@/components/crm/ActivityPopover";
+import { ChecklistPopover } from "@/components/crm/ChecklistPopover";
 import { Avatar } from "@/components/ui/avatar";
 import { ODOO_COLORS, formatINR } from "@/lib/utils";
 import { formatIST } from "@/lib/ist";
 import { setPriority } from "@/app/actions/leads";
 
-export function KanbanCard({ card, overlay, won }: { card: LeadCard; overlay?: boolean; won?: boolean }) {
+export function KanbanCard({
+  card,
+  overlay,
+  won,
+  canEditChecklist = false,
+}: {
+  card: LeadCard;
+  overlay?: boolean;
+  won?: boolean;
+  canEditChecklist?: boolean;
+}) {
   const router = useRouter();
 
   return (
@@ -68,7 +79,15 @@ export function KanbanCard({ card, overlay, won }: { card: LeadCard; overlay?: b
 
         <div className="mt-2 flex items-center justify-between">
           {!overlay ? (
-            <ActivityPopover leadId={card.id} state={card.activityState} count={card.activityCount} />
+            <div className="flex items-center gap-1.5">
+              <ActivityPopover leadId={card.id} state={card.activityState} count={card.activityCount} />
+              <ChecklistPopover
+                leadId={card.id}
+                total={card.checklistTotal}
+                done={card.checklistDone}
+                canEdit={canEditChecklist}
+              />
+            </div>
           ) : (
             <span />
           )}

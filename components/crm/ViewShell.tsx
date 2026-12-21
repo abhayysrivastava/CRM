@@ -17,6 +17,7 @@ export function ViewShell({
   savedFilters,
   stages,
   salespeople,
+  canAssign = true,
   children,
 }: {
   breadcrumb: string;
@@ -26,6 +27,7 @@ export function ViewShell({
   savedFilters: { id: string; name: string; domain: unknown }[];
   stages: { id: string; name: string }[];
   salespeople: { id: string; name: string | null; email: string }[];
+  canAssign?: boolean;
   children: React.ReactNode;
 }) {
   const [newOpen, setNewOpen] = useState(false);
@@ -62,8 +64,8 @@ export function ViewShell({
         onImport={() => setImportOpen(true)}
       />
       <div className="min-h-0 flex-1 overflow-hidden">{children}</div>
-      <NewLeadDialog open={newOpen} onOpenChange={setNewOpen} stages={stages} salespeople={salespeople} />
-      <ImportLeadsDialog open={importOpen} onOpenChange={setImportOpen} stages={stages} salespeople={salespeople} />
+      <NewLeadDialog open={newOpen} onOpenChange={setNewOpen} stages={stages} salespeople={salespeople} canAssign={canAssign} />
+      <ImportLeadsDialog open={importOpen} onOpenChange={setImportOpen} stages={stages} salespeople={salespeople} canAssign={canAssign} />
     </div>
   );
 }

@@ -63,6 +63,16 @@ export function canManageUsers(role: Role): boolean {
 export function canTransferLead(role: Role): boolean {
   return role === "CEO" || role === "COO" || role === "ADMIN" || role === "MANAGER";
 }
+
+/** Manager and above may assign/reassign leads; Salesperson (TEAM / TEAM_LEAD) cannot. */
+export function canAssignLead(role: Role): boolean {
+  return canTransferLead(role);
+}
+
+/** Only Manager and above may check/uncheck or edit salesperson pipeline checklists. */
+export function canManageChecklist(role: Role): boolean {
+  return role === "CEO" || role === "COO" || role === "ADMIN" || role === "MANAGER";
+}
 export function canDeleteLead(role: Role): boolean {
   return role === "CEO" || role === "ADMIN";
 }

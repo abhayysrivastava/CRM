@@ -18,6 +18,8 @@ function emit(k: FxKind, origin?: FxOrigin) {
 
 // ---- sound preference ----
 const MUTE_KEY = "crm-sound-off";
+const CHAT_MUTE_KEY = "crm-chat-sound-off";
+
 export function isMuted(): boolean {
   if (typeof window === "undefined") return false;
   return window.localStorage.getItem(MUTE_KEY) === "1";
@@ -27,10 +29,37 @@ export function setMuted(m: boolean) {
   window.localStorage.setItem(MUTE_KEY, m ? "1" : "0");
   window.dispatchEvent(new Event("crm-sound-change"));
 }
+export function isChatSoundMuted(): boolean {
+  if (typeof window === "undefined") return false;
+  return isMuted() || window.localStorage.getItem(CHAT_MUTE_KEY) === "1";
+}
+export function setChatSoundMuted(m: boolean) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(CHAT_MUTE_KEY, m ? "1" : "0");
+  window.dispatchEvent(new Event("crm-sound-change"));
+}
 
 // ---- audio graph (lazy, unlocked by the first user gesture) ----
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+
+let unlockInstalled = false;
+
+/** Unlock Web Audio playback cleanly on the user's first pointer/key interaction. */
+export function installAudioUnlock() {
+  if (typeof window === "undefined" || unlockInstalled) return;
+  unlockInstalled = true;
+  const unlock = () => {
+    const c = ac();
+    if (c && c.state === "suspended") c.resume().catch(() => {});
+    if (c && c.state === "running") {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    }
+  };
+  window.addEventListener("pointerdown", unlock, { passive: true });
+  window.addEventListener("keydown", unlock, { passive: true });
+}
 
 function ac(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -140,10 +169,19 @@ export function playLost() {
   tone({ freq: 146.83, dur: 0.95, type: "sine", gain: 0.14, delay: 0.1, filter: 600, release: 1.0 }); // low pad
 }
 
+// Incoming chat message — subtle, crisp WhatsApp Web-style two-tone pop.
+export function playChatNotification() {
+  if (isChatSoundMuted()) return;
+  tone({ freq: 1174.66, glideTo: 1244.51, dur: 0.085, type: "sine", gain: 0.24, attack: 0.004, release: 0.08, filter: 3200 });
+  tone({ freq: 1567.98, dur: 0.14, type: "sine", gain: 0.2, delay: 0.065, attack: 0.004, release: 0.13, filter: 3600 });
+  tone({ freq: 3135.96, dur: 0.09, type: "triangle", gain: 0.04, delay: 0.065, attack: 0.003, release: 0.08 });
+}
+
 // ---- public API (sound + matching visual where relevant) ----
 export const fx = {
   drop: playDrop,
   create: playCreate,
+  chat: playChatNotification,
   won: (origin?: FxOrigin) => { playWon(); emit("won", origin); },
   lost: (origin?: FxOrigin) => { playLost(); emit("lost", origin); },
 };

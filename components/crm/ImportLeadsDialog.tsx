@@ -203,11 +203,13 @@ export function ImportLeadsDialog({
   onOpenChange,
   stages,
   salespeople,
+  canAssign = true,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   stages: Stage[];
   salespeople: Person[];
+  canAssign?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -441,13 +443,15 @@ export function ImportLeadsDialog({
                 {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </label>
-            <label className="flex flex-col gap-1">
-              <span className="o-label">Assign to</span>
-              <select className="o-select" value={defaultSalespersonId} onChange={(e) => setDefaultSalespersonId(e.target.value)}>
-                <option value="">Me</option>
-                {salespeople.map((u) => <option key={u.id} value={u.id}>{u.name || u.email}</option>)}
-              </select>
-            </label>
+            {canAssign && (
+              <label className="flex flex-col gap-1">
+                <span className="o-label">Assign to</span>
+                <select className="o-select" value={defaultSalespersonId} onChange={(e) => setDefaultSalespersonId(e.target.value)}>
+                  <option value="">Me</option>
+                  {salespeople.map((u) => <option key={u.id} value={u.id}>{u.name || u.email}</option>)}
+                </select>
+              </label>
+            )}
             <label className="flex cursor-pointer select-none flex-col gap-1">
               <span className="o-label">Duplicates</span>
               <span className="flex items-center gap-2 rounded-o border border-gray-300 bg-white px-3 py-2 text-base font-medium text-gray-700">

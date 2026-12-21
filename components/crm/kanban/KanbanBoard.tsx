@@ -23,11 +23,13 @@ export function KanbanBoard({
   columns: initial,
   salespeople,
   isAdmin,
+  canEditChecklist = false,
   pipelineId,
 }: {
   columns: PipelineColumn[];
   salespeople: { id: string; name: string | null; email: string }[];
   isAdmin: boolean;
+  canEditChecklist?: boolean;
   pipelineId: string;
 }) {
   const router = useRouter();
@@ -137,6 +139,7 @@ export function KanbanBoard({
               quickOpen={quickOpen === col.stage.id}
               onQuickToggle={() => setQuickOpen((q) => (q === col.stage.id ? null : col.stage.id))}
               salespeople={salespeople}
+              canEditChecklist={canEditChecklist}
               wonCardId={wonCardId}
             />
           ))}
@@ -170,6 +173,7 @@ export function KanbanBoard({
 function Column({
   col,
   isAdmin,
+  canEditChecklist,
   quickOpen,
   onQuickToggle,
   salespeople,
@@ -177,6 +181,7 @@ function Column({
 }: {
   col: PipelineColumn;
   isAdmin: boolean;
+  canEditChecklist: boolean;
   quickOpen: boolean;
   onQuickToggle: () => void;
   salespeople: { id: string; name: string | null; email: string }[];
@@ -349,7 +354,7 @@ function Column({
               onToggle={() => toggleSel(card.id)}
             />
           ) : (
-            <DraggableCard key={card.id} card={card} won={wonCardId === card.id} />
+            <DraggableCard key={card.id} card={card} won={wonCardId === card.id} canEditChecklist={canEditChecklist} />
           )
         )}
         {col.leads.length === 0 && !quickOpen && (
@@ -388,11 +393,11 @@ function SelectableCard({
   );
 }
 
-function DraggableCard({ card, won }: { card: LeadCard; won: boolean }) {
+function DraggableCard({ card, won, canEditChecklist }: { card: LeadCard; won: boolean; canEditChecklist: boolean }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: card.id });
   return (
     <div ref={setNodeRef} {...attributes} {...listeners} className={cn(isDragging && "opacity-30")}>
-      <KanbanCard card={card} won={won} />
+      <KanbanCard card={card} won={won} canEditChecklist={canEditChecklist} />
     </div>
   );
 }

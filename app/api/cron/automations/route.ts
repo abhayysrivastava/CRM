@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { authorizeCron } from "@/lib/cron";
 import { runAutomations } from "@/lib/automation/engine";
+import { sendUpcomingMeetingReminders } from "@/lib/services/meetingReminders";
 import { processSyncQueue } from "@/lib/sync/queue";
 
 export const dynamic = "force-dynamic";
@@ -41,5 +42,6 @@ export async function GET(req: NextRequest) {
   }
 
   const queue = await processSyncQueue();
-  return NextResponse.json({ ok: true, staleChecked: stale.length, fired, queue });
+  const meetingReminders = await sendUpcomingMeetingReminders();
+  return NextResponse.json({ ok: true, staleChecked: stale.length, fired, queue, meetingReminders });
 }

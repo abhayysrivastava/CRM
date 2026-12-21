@@ -1,4 +1,4 @@
-import { getCurrentUser, leadScopeWhere } from "@/lib/rbac";
+import { getCurrentUser, leadScopeWhere, canManageChecklist, canAssignLead } from "@/lib/rbac";
 import { parseSearchParams } from "@/lib/leads/search";
 import { getPipeline } from "@/lib/leads/data";
 import { getSalespeople, getSavedFilters } from "@/lib/queries/meta";
@@ -38,7 +38,7 @@ export default async function PipelinePage({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {current && <PipelineSwitcher current={current} pipelines={pipelines} />}
+      {current && <PipelineSwitcher current={current} pipelines={pipelines} salespeople={salespeople} />}
       <ViewShell
         breadcrumb="Pipeline"
         state={state}
@@ -47,11 +47,13 @@ export default async function PipelinePage({
         savedFilters={savedFilters}
         stages={stages}
         salespeople={salespeople}
+        canAssign={canAssignLead(user.role)}
       >
         <KanbanBoard
           columns={columns}
           salespeople={salespeople}
           isAdmin={!!current?.canEdit}
+          canEditChecklist={canManageChecklist(user.role)}
           pipelineId={current?.id ?? ""}
         />
       </ViewShell>

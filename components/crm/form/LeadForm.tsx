@@ -5,13 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Phone, CalendarPlus, Mail, Trophy, ThumbsDown, Cloud, Check, ChevronLeft, ChevronRight,
-  Video, X, Users, Globe, Smartphone, ArrowRightLeft, Trash2,
+  Video, X, Users, Globe, Smartphone, ArrowRightLeft, Trash2, Lock,
 } from "lucide-react";
 import type { LeadDetail } from "@/lib/leads/detail";
 import { StatusBar } from "./StatusBar";
 import { Chatter } from "./Chatter";
 import { TagEditor } from "./TagEditor";
 import { PriorityStars } from "@/components/crm/bits";
+import { ChecklistPanel } from "@/components/crm/ChecklistPanel";
 import { Avatar } from "@/components/ui/avatar";
 import { RichText } from "@/components/ui/RichText";
 import { useToast } from "@/components/ui/toast";
@@ -42,6 +43,7 @@ export function LeadForm({
   meta,
   meId,
   isAdmin,
+  canEditChecklist = false,
   neighbors,
   queryString,
 }: {
@@ -49,6 +51,7 @@ export function LeadForm({
   meta: Meta;
   meId: string;
   isAdmin: boolean;
+  canEditChecklist?: boolean;
   neighbors: { prevId: string | null; nextId: string | null; index: number; total: number };
   queryString: string;
 }) {
@@ -312,10 +315,20 @@ export function LeadForm({
                     <Row label="Salesperson">
                       <div className="flex items-center gap-2">
                         {lead.salesperson && <Avatar name={lead.salesperson.name} email={lead.salesperson.email} image={lead.salesperson.image} color={lead.salesperson.color} size={22} />}
-                        <select className="o-field" value={form.salespersonId} onChange={(e) => setField("salespersonId", e.target.value, true)}>
-                          <option value="">(unassigned)</option>
-                          {meta.salespeople.map((u) => <option key={u.id} value={u.id}>{u.name || u.email}</option>)}
-                        </select>
+                        {isAdmin ? (
+                          <select className="o-field" value={form.salespersonId} onChange={(e) => setField("salespersonId", e.target.value, true)}>
+                            <option value="">(unassigned)</option>
+                            {meta.salespeople.map((u) => <option key={u.id} value={u.id}>{u.name || u.email}</option>)}
+                          </select>
+                        ) : (
+                          <span
+                            className="inline-flex cursor-not-allowed items-center gap-1.5 rounded border border-gray-200 bg-gray-50 px-2 py-1 text-sm text-gray-600"
+                            title="Only Managers or above can assign or reassign leads"
+                          >
+                            {lead.salesperson?.name || lead.salesperson?.email || "(unassigned)"}
+                            <Lock size={12} className="text-gray-400" />
+                          </span>
+                        )}
                       </div>
                     </Row>
                     <Row label="Expected Revenue">
@@ -350,6 +363,15 @@ export function LeadForm({
                   lead={lead}
                   description={form.description}
                   onDescriptionChange={(html) => { setField("description", html); scheduleAutosave(); }}
+                />
+              </div>
+
+              {/* salesperson checklist */}
+              <div className="mt-3">
+                <ChecklistPanel
+                  leadId={lead.id}
+                  initialItems={lead.checklistItems ?? []}
+                  canEdit={canEditChecklist}
                 />
               </div>
 

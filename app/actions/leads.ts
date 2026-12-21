@@ -3,9 +3,10 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
-import { requireUser, requireCan, canTransferLead, canDeleteLead, resolveScope } from "@/lib/rbac";
+import { requireUser, requireCan, canTransferLead, canDeleteLead, resolveScope, ForbiddenError } from "@/lib/rbac";
 import { run, type ActionResult } from "@/lib/actionResult";
 import { updateLead, markLost, markWon } from "@/lib/services/lead";
+import { ensureDefaultChecklist } from "@/lib/services/checklist";
 import { runAutomations } from "@/lib/automation/engine";
 
 const institutionTypeEnum = z.enum(["SCHOOL", "COLLEGE", "UNIVERSITY", "COACHING", "OTHER"]);
@@ -66,6 +67,11 @@ export async function createLead(input: unknown): Promise<ActionResult<{ id: str
       (await prisma.stage.findFirst({ orderBy: { sequence: "asc" }, select: { id: true } }))?.id;
     if (!stageId) return { ok: false, error: "No stages configured." };
 
+    if (data.salespersonId && data.salespersonId !== user.id && !canTransferLead(user.role)) {
+      throw new ForbiddenError("Only Managers or above can assign leads to another salesperson");
+    }
+    const ownerId = canTransferLead(user.role) ? (data.salespersonId ?? user.id) : user.id;
+
     const lead = await prisma.lead.create({
       data: {
         name: data.name || data.institutionName,
@@ -82,13 +88,14 @@ export async function createLead(input: unknown): Promise<ActionResult<{ id: str
         source: data.source,
         expectedRevenue: data.expectedRevenue,
         stageId,
-        salespersonId: data.salespersonId ?? user.id,
+        salespersonId: ownerId,
         lastActivityAt: new Date(),
         ...(data.tagIds?.length ? { tags: { connect: data.tagIds.map((id) => ({ id })) } } : {}),
         followers: { create: { userId: user.id } },
       },
     });
 
+    await ensureDefaultChecklist(lead.id);
     await runAutomations({ kind: "ON_CREATE", lead, actorId: user.id });
 
     revalidatePath("/crm/pipeline");
@@ -159,7 +166,15 @@ export async function importLeads(input: {
       (input.defaultStageId && stages.find((s) => s.id === input.defaultStageId)?.id) || stages[0].id;
     const stageByName = new Map(stages.map((s) => [s.name.trim().toLowerCase(), s.id]));
 
+    if (
+      input.defaultSalespersonId &&
+      input.defaultSalespersonId !== user.id &&
+      !canTransferLead(user.role)
+    ) {
+      throw new ForbiddenError("Only Managers or above can assign imported leads to another salesperson");
+    }
     const salespersonId =
+      canTransferLead(user.role) &&
       input.defaultSalespersonId &&
       (await prisma.user.findUnique({ where: { id: input.defaultSalespersonId }, select: { id: true } }))?.id;
 
@@ -208,7 +223,7 @@ export async function importLeads(input: {
         (r.stageName && stageByName.get(r.stageName.trim().toLowerCase())) || defaultStageId;
 
       try {
-        await prisma.lead.create({
+        const created = await prisma.lead.create({
           data: {
             name: (r.name || "").trim() || institutionName,
             institutionName,
@@ -234,6 +249,7 @@ export async function importLeads(input: {
             followers: { create: { userId: user.id } },
           },
         });
+        await ensureDefaultChecklist(created.id);
         summary.created++;
         // record keys so later rows in the same file dedupe against this one
         if (input.skipDuplicates) {
@@ -267,6 +283,17 @@ export async function updateLeadFields(leadId: string, input: Record<string, unk
     ];
     const data: Record<string, unknown> = {};
     for (const k of allowed) if (k in input) data[k] = input[k];
+    if ("salespersonId" in data) {
+      const existing = await prisma.lead.findUnique({
+        where: { id: leadId },
+        select: { salespersonId: true },
+      });
+      const nextOwner = data.salespersonId ? String(data.salespersonId) : null;
+      if (existing && nextOwner !== existing.salespersonId && !canTransferLead(user.role)) {
+        throw new ForbiddenError("Only Managers or above can assign or transfer leads");
+      }
+      data.salespersonId = nextOwner;
+    }
     await updateLead(leadId, user.id, data);
     revalidatePath(`/crm/leads/${leadId}`);
     revalidatePath("/crm/pipeline");
@@ -431,7 +458,7 @@ export async function deleteLeads(leadIds: string[]): Promise<ActionResult<{ del
 // ---- bulk actions (list view) ----
 export async function bulkAssign(leadIds: string[], salespersonId: string): Promise<ActionResult> {
   return run(async () => {
-    const user = await requireUser();
+    const user = await requireCan(canTransferLead);
     for (const id of leadIds) await updateLead(id, user.id, { salespersonId });
     revalidatePath("/crm/leads");
     return { ok: true };

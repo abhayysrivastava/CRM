@@ -15,11 +15,13 @@ export function NewLeadDialog({
   onOpenChange,
   stages,
   salespeople,
+  canAssign = true,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   stages: { id: string; name: string }[];
   salespeople: { id: string; name: string | null; email: string }[];
+  canAssign?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -125,12 +127,14 @@ export function NewLeadDialog({
             {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </Field>
-        <Field label="Salesperson">
-          <select className="o-select" value={form.salespersonId} onChange={(e) => set("salespersonId", e.target.value)}>
-            <option value="">(me)</option>
-            {salespeople.map((u) => <option key={u.id} value={u.id}>{u.name || u.email}</option>)}
-          </select>
-        </Field>
+        {canAssign && (
+          <Field label="Salesperson">
+            <select className="o-select" value={form.salespersonId} onChange={(e) => set("salespersonId", e.target.value)}>
+              <option value="">(me)</option>
+              {salespeople.map((u) => <option key={u.id} value={u.id}>{u.name || u.email}</option>)}
+            </select>
+          </Field>
+        )}
       </div>
 
       {dups.length > 0 && (

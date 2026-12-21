@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { ChevronDown, GitBranch, Plus, Pencil, Trash2, Check, Lock, Users } from "lucide-react";
+import { ChevronDown, GitBranch, Plus, Pencil, Trash2, Check, Lock, Users, CheckSquare, UserCheck, RotateCcw } from "lucide-react";
 import { Menu, MenuTrigger, MenuContent, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 import { createPipeline, renamePipeline, deletePipeline } from "@/app/actions/pipelines";
@@ -11,9 +11,11 @@ import type { PipelineLite } from "@/lib/queries/pipelines";
 export function PipelineSwitcher({
   current,
   pipelines,
+  salespeople = [],
 }: {
   current: PipelineLite;
   pipelines: PipelineLite[];
+  salespeople?: { id: string; name: string | null; email: string }[];
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -30,6 +32,23 @@ export function PipelineSwitcher({
     params.set("pipeline", id);
     router.push(`${pathname}?${params.toString()}`);
   }
+
+  function updateQuery(key: "salespersonId" | "checklist", value: string) {
+    const params = new URLSearchParams(sp.toString());
+    if (value) params.set(key, value);
+    else params.delete(key);
+    router.push(`${pathname}?${params.toString()}`);
+  }
+
+  function clearPipelineFilters() {
+    const params = new URLSearchParams(sp.toString());
+    params.delete("salespersonId");
+    params.delete("checklist");
+    router.push(`${pathname}?${params.toString()}`);
+  }
+
+  const activeSalesperson = sp.get("salespersonId") || "";
+  const activeChecklist = sp.get("checklist") || "";
 
   function onNew() {
     const name = prompt("Name your new pipeline");
@@ -130,13 +149,61 @@ export function PipelineSwitcher({
         </>
       )}
 
-      <button
-        className="ml-auto flex items-center gap-1 rounded-o px-2 py-1.5 text-sm font-semibold text-brand hover:bg-gray-100"
-        disabled={pending}
-        onClick={onNew}
-      >
-        <Plus size={14} /> New pipeline
-      </button>
+      <div className="ml-auto flex flex-wrap items-center gap-2">
+        {salespeople.length > 0 && (
+          <label className="flex items-center gap-1 rounded-o border border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-600">
+            <UserCheck size={13} className="text-gray-400" />
+            <select
+              aria-label="Filter by salesperson"
+              className="bg-transparent text-xs font-medium text-gray-700 outline-none"
+              value={activeSalesperson}
+              onChange={(e) => updateQuery("salespersonId", e.target.value)}
+            >
+              <option value="">All Salespeople</option>
+              <option value="__unassigned__">(Unassigned)</option>
+              {salespeople.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name || u.email}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        <label className="flex items-center gap-1 rounded-o border border-gray-200 bg-gray-50 px-2 py-1 text-xs text-gray-600">
+          <CheckSquare size={13} className="text-gray-400" />
+          <select
+            aria-label="Filter by checklist status"
+            className="bg-transparent text-xs font-medium text-gray-700 outline-none"
+            value={activeChecklist}
+            onChange={(e) => updateQuery("checklist", e.target.value)}
+          >
+            <option value="">All Checklists</option>
+            <option value="complete">Checklist Complete</option>
+            <option value="incomplete">Checklist Pending</option>
+            <option value="none">No Checklist</option>
+          </select>
+        </label>
+
+        {(activeSalesperson || activeChecklist) && (
+          <button
+            type="button"
+            onClick={clearPipelineFilters}
+            className="inline-flex items-center gap-1 rounded-o px-1.5 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+            title="Clear salesperson & checklist filters"
+          >
+            <RotateCcw size={12} /> Clear
+          </button>
+        )}
+
+        <button
+          className="flex items-center gap-1 rounded-o px-2 py-1.5 text-sm font-semibold text-brand hover:bg-gray-100"
+          disabled={pending}
+          onClick={onNew}
+        >
+          <Plus size={14} /> New pipeline
+        </button>
+      </div>
     </div>
   );
 }

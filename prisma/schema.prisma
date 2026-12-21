@@ -167,7 +167,8 @@ model User {
   groupMemberships ChatGroupMember[]
   groupMessages    GroupMessage[]    @relation("GroupMsgSender")
 
-  pipelines Pipeline[] @relation("PipelineOwner")
+  pipelines     Pipeline[]          @relation("PipelineOwner")
+  checklistDone LeadChecklistItem[] @relation("ChecklistCompletedBy")
 
   @@index([email])
   @@index([teamId])
@@ -364,8 +365,9 @@ model Lead {
   callLogs    CallLog[]
   meetings    Meeting[]
   activities  Activity[]
-  messages    Message[]
-  followers   Follower[]
+  messages       Message[]
+  followers      Follower[]
+  checklistItems LeadChecklistItem[]
 
   @@index([stageId])
   @@index([salespersonId])
@@ -409,8 +411,9 @@ model Meeting {
   googleEventId   String?
   googleCalendarId String?      @default("primary")
   meetLink        String?
-  status          MeetingStatus @default(PLANNED)
-  isReminderOnly  Boolean       @default(false) // 15-min activity reminders, no Meet
+  status           MeetingStatus @default(PLANNED)
+  isReminderOnly   Boolean       @default(false) // 15-min activity reminders, no Meet
+  reminderSent     Boolean       @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -421,6 +424,25 @@ model Meeting {
   @@index([leadId])
   @@index([start])
   @@index([googleEventId])
+  @@index([status, reminderSent, start])
+}
+
+model LeadChecklistItem {
+  id            String    @id @default(cuid())
+  leadId        String
+  title         String
+  completed     Boolean   @default(false)
+  sequence      Int       @default(0)
+  completedById String?
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  lead        Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  completedBy User? @relation("ChecklistCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+
+  @@index([leadId])
+  @@index([completed])
 }
 
 model Activity {

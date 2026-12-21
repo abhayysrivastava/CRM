@@ -11,6 +11,7 @@ export type ChatUser = {
 
 export type Conversation = {
   user: ChatUser;
+  lastId: string | null;
   lastBody: string | null;
   lastAt: string | null; // ISO
   lastFromMe: boolean;
@@ -53,17 +54,17 @@ export async function getConversations(userId: string): Promise<Conversation[]> 
     prisma.directMessage.findMany({
       where: { OR: [{ senderId: userId }, { recipientId: userId }] },
       orderBy: { createdAt: "desc" },
-      select: { senderId: true, recipientId: true, body: true, fileName: true, createdAt: true, readAt: true },
+      select: { id: true, senderId: true, recipientId: true, body: true, fileName: true, createdAt: true, readAt: true },
     }),
   ]);
 
-  const last = new Map<string, { body: string; at: Date; fromMe: boolean }>();
+  const last = new Map<string, { id: string; body: string; at: Date; fromMe: boolean }>();
   const unread = new Map<string, number>();
   for (const m of dms) {
     const other = m.senderId === userId ? m.recipientId : m.senderId;
     if (!last.has(other)) {
       const preview = m.body?.trim() ? m.body : m.fileName ? `📎 ${m.fileName}` : "";
-      last.set(other, { body: preview, at: m.createdAt, fromMe: m.senderId === userId });
+      last.set(other, { id: m.id, body: preview, at: m.createdAt, fromMe: m.senderId === userId });
     }
     if (m.recipientId === userId && m.readAt === null) {
       unread.set(other, (unread.get(other) || 0) + 1);
@@ -74,6 +75,7 @@ export async function getConversations(userId: string): Promise<Conversation[]> 
     const l = last.get(u.id);
     return {
       user: { id: u.id, name: u.name || u.email, email: u.email, role: u.role, color: u.color, image: u.image },
+      lastId: l?.id ?? null,
       lastBody: l?.body ?? null,
       lastAt: l ? l.at.toISOString() : null,
       lastFromMe: l?.fromMe ?? false,

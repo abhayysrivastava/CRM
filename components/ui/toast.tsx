@@ -1,14 +1,23 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback } from "react";
+import { createContext, useContext, useState, useCallback, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { X, CheckCircle2, AlertTriangle, Info, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { installAudioUnlock } from "@/lib/fx";
 
-type ToastKind = "success" | "warning" | "danger" | "info";
-type Toast = { id: number; kind: ToastKind; title: string; message?: string };
+export type ToastKind = "success" | "warning" | "danger" | "info";
+export type ToastInput = {
+  kind?: ToastKind;
+  title: string;
+  message?: string;
+  meta?: string;
+  href?: string;
+};
+type Toast = ToastInput & { id: number; kind: ToastKind };
 
 type ToastCtx = {
-  toast: (t: { kind?: ToastKind; title: string; message?: string }) => void;
+  toast: (t: ToastInput) => void;
 };
 
 const Ctx = createContext<ToastCtx>({ toast: () => {} });
@@ -33,16 +42,21 @@ const ICON: Record<ToastKind, React.ReactNode> = {
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const router = useRouter();
+
+  useEffect(() => {
+    installAudioUnlock();
+  }, []);
 
   const remove = useCallback((id: number) => {
     setToasts((t) => t.filter((x) => x.id !== id));
   }, []);
 
   const toast = useCallback(
-    ({ kind = "success", title, message }: { kind?: ToastKind; title: string; message?: string }) => {
+    ({ kind = "success", title, message, meta, href }: ToastInput) => {
       const id = Date.now() + Math.random();
-      setToasts((t) => [...t, { id, kind, title, message }]);
-      setTimeout(() => remove(id), 5000);
+      setToasts((t) => [...t.slice(-4), { id, kind, title, message, meta, href }]);
+      setTimeout(() => remove(id), 6000);
     },
     [remove]
   );
@@ -50,19 +64,47 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <Ctx.Provider value={{ toast }}>
       {children}
-      <div className="fixed right-4 top-4 z-[100] flex w-80 flex-col gap-2">
+      <div className="fixed bottom-4 right-4 z-[100] flex w-80 flex-col gap-2">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="animate-slide-in flex items-start gap-2 rounded-o border-l-4 bg-white p-3 shadow-toast"
+            role={t.href ? "button" : undefined}
+            tabIndex={t.href ? 0 : undefined}
+            onClick={() => {
+              if (!t.href) return;
+              remove(t.id);
+              router.push(t.href);
+            }}
+            onKeyDown={(e) => {
+              if (t.href && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                remove(t.id);
+                router.push(t.href);
+              }
+            }}
+            className={cn(
+              "animate-slide-in flex items-start gap-2 rounded-o border border-gray-200 border-l-4 bg-white p-3 shadow-toast transition",
+              t.href && "cursor-pointer hover:bg-gray-50"
+            )}
             style={{ borderLeftColor: BORDER[t.kind] }}
           >
-            <div className="mt-0.5">{ICON[t.kind]}</div>
+            <div className="mt-0.5 shrink-0">{ICON[t.kind]}</div>
             <div className="min-w-0 flex-1">
-              <div className="text-md font-semibold text-gray-800">{t.title}</div>
-              {t.message && <div className="mt-0.5 text-sm text-gray-600">{t.message}</div>}
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-md font-semibold text-gray-800">{t.title}</span>
+                {t.meta && <span className="shrink-0 text-[11px] font-medium text-gray-400">{t.meta}</span>}
+              </div>
+              {t.message && <div className="mt-0.5 line-clamp-2 text-sm text-gray-600">{t.message}</div>}
+              {t.href && <div className="mt-1 text-[11px] font-semibold text-brand">Click to open →</div>}
             </div>
-            <button onClick={() => remove(t.id)} className={cn("text-gray-400 hover:text-gray-700")}>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                remove(t.id);
+              }}
+              aria-label="Dismiss notification"
+              className="shrink-0 text-gray-400 hover:text-gray-700"
+            >
               <X size={16} />
             </button>
           </div>

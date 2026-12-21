@@ -5,6 +5,7 @@ export type GroupSummary = {
   id: string;
   name: string;
   memberCount: number;
+  lastId: string | null;
   lastBody: string | null;
   lastAt: string | null; // ISO
   lastSender: string | null;
@@ -61,6 +62,7 @@ export async function getGroupsForUser(userId: string): Promise<GroupSummary[]> 
           where: { groupId: g.id },
           orderBy: { createdAt: "desc" },
           select: {
+            id: true,
             body: true,
             fileName: true,
             createdAt: true,
@@ -89,6 +91,7 @@ export async function getGroupsForUser(userId: string): Promise<GroupSummary[]> 
         id: g.id,
         name: g.name,
         memberCount: g._count.members,
+        lastId: last?.id ?? null,
         lastBody: preview,
         lastAt: last ? last.createdAt.toISOString() : null,
         lastSender: last

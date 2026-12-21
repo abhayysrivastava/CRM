@@ -17,9 +17,13 @@ export type FilterKey =
 
 export type GroupByKey = "stage" | "salesperson" | "institutionType" | "city" | "tag" | "createdMonth";
 
+export type ChecklistFilter = "complete" | "incomplete" | "none";
+
 export type SearchState = {
   facets: Facet[];
   filters: FilterKey[];
+  salespersonId?: string;
+  checklist?: ChecklistFilter;
   groupBy?: GroupByKey;
   sort?: { field: string; dir: "asc" | "desc" };
 };
@@ -50,11 +54,19 @@ export function parseSearchParams(sp: Record<string, string | string[] | undefin
     .map((f) => f.trim())
     .filter(Boolean) as FilterKey[];
   const groupBy = (get("groupBy") || undefined) as GroupByKey | undefined;
+  const salespersonId = get("salespersonId") || undefined;
+  const rawChecklist = get("checklist");
+  const checklist: ChecklistFilter | undefined =
+    rawChecklist === "complete" || rawChecklist === "incomplete" || rawChecklist === "none"
+      ? rawChecklist
+      : undefined;
   const sortField = get("sort");
   const sortDir = (get("dir") || "desc") as "asc" | "desc";
   return {
     facets,
     filters,
+    salespersonId,
+    checklist,
     groupBy,
     sort: sortField ? { field: sortField, dir: sortDir } : undefined,
   };
@@ -106,6 +118,25 @@ export function buildWhere(
     and.push({ OR: [{ calledOn: null }, { calledOn: { lt: d } }] });
   }
 
+  if (state.salespersonId) {
+    and.push(
+      state.salespersonId === "__unassigned__"
+        ? { salespersonId: null }
+        : { salespersonId: state.salespersonId }
+    );
+  }
+
+  if (state.checklist === "complete") {
+    and.push({
+      checklistItems: { some: {} },
+      NOT: { checklistItems: { some: { completed: false } } },
+    });
+  } else if (state.checklist === "incomplete") {
+    and.push({ checklistItems: { some: { completed: false } } });
+  } else if (state.checklist === "none") {
+    and.push({ checklistItems: { none: {} } });
+  }
+
   return and.length ? { AND: and } : {};
 }
 
@@ -119,6 +150,8 @@ export function serialize(state: SearchState): string {
   const params = new URLSearchParams();
   if (state.facets.length) params.set("facets", JSON.stringify(state.facets));
   if (state.filters.length) params.set("filters", state.filters.join(","));
+  if (state.salespersonId) params.set("salespersonId", state.salespersonId);
+  if (state.checklist) params.set("checklist", state.checklist);
   if (state.groupBy) params.set("groupBy", state.groupBy);
   if (state.sort) {
     params.set("sort", state.sort.field);

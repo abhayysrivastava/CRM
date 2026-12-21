@@ -2,6 +2,7 @@
   "crons": [
     { "path": "/api/cron/gmail-sync", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/calendar-sync", "schedule": "*/10 * * * *" },
+    { "path": "/api/cron/meeting-reminders", "schedule": "*/5 * * * *" },
     { "path": "/api/cron/automations", "schedule": "0 * * * *" }
   ]
 }

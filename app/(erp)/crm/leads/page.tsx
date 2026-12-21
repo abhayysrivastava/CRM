@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser, leadScopeWhere, hasExecPortal } from "@/lib/rbac";
+import { getCurrentUser, leadScopeWhere, hasExecPortal, canAssignLead } from "@/lib/rbac";
 import { parseSearchParams } from "@/lib/leads/search";
 import { getLeadRows } from "@/lib/leads/data";
 import { getSalespeople, getSavedFilters, getTagsLite } from "@/lib/queries/meta";
@@ -28,6 +28,8 @@ export default async function LeadsListPage({
   ]);
   const stages = defaultPipeline.stages;
 
+  const canAssign = canAssignLead(user.role);
+
   return (
     <ViewShell
       breadcrumb="Leads"
@@ -37,8 +39,9 @@ export default async function LeadsListPage({
       savedFilters={savedFilters}
       stages={stages}
       salespeople={salespeople}
+      canAssign={canAssign}
     >
-      <ListView rows={rows} groupBy={state.groupBy} meta={{ stages, salespeople, tags }} />
+      <ListView rows={rows} groupBy={state.groupBy} meta={{ stages, salespeople, tags }} canAssign={canAssign} />
     </ViewShell>
   );
 }
