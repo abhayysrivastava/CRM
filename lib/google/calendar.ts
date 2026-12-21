@@ -105,12 +105,12 @@ export async function deleteEvent(
   });
 }
 
-/** Read-only list of events in a time range (for the calendar's grey overlay). */
+/** Read-only list of events in a time range (for the calendar's grey / Google Meet overlay). */
 export async function listBusyEvents(
   userId: string,
   timeMin: Date,
   timeMax: Date
-): Promise<{ id: string; summary: string; start: string; end: string }[]> {
+): Promise<{ id: string; summary: string; start: string; end: string; meetLink: string | null; htmlLink: string | null }[]> {
   return withGoogle(userId, async (auth) => {
     const calendar = google.calendar({ version: "v3", auth });
     const res = await calendar.events.list({
@@ -122,13 +122,18 @@ export async function listBusyEvents(
       maxResults: 250,
     });
     return (res.data.items || [])
-      .filter((e) => e.start?.dateTime || e.start?.date)
-      .map((e) => ({
-        id: e.id as string,
-        summary: e.summary || "(busy)",
-        start: (e.start?.dateTime || e.start?.date) as string,
-        end: (e.end?.dateTime || e.end?.date) as string,
-      }));
+      .filter((e) => e.status !== "cancelled" && (e.start?.dateTime || e.start?.date))
+      .map((e) => {
+        const videoUri = e.conferenceData?.entryPoints?.find((p) => p.entryPointType === "video")?.uri;
+        return {
+          id: e.id as string,
+          summary: e.summary || "(busy)",
+          start: (e.start?.dateTime || e.start?.date) as string,
+          end: (e.end?.dateTime || e.end?.date) as string,
+          meetLink: e.hangoutLink || videoUri || null,
+          htmlLink: e.htmlLink || null,
+        };
+      });
   });
 }
 

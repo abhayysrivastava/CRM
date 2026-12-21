@@ -7,8 +7,9 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import type { EventClickArg, DateSelectArg } from "@fullcalendar/core";
+import { formatInTimeZone } from "date-fns-tz";
 import { ScheduleMeetingDialog } from "@/components/crm/form/ScheduleMeetingDialog";
-import { APP_TZ } from "@/lib/ist";
+import { APP_TZ, istToUtc } from "@/lib/ist";
 import { Hl } from "@/components/brand/Highlight";
 
 export type CalEvent = {
@@ -20,11 +21,13 @@ export type CalEvent = {
   activityType?: string;
   leadId?: string;
   meetLink?: string | null;
+  htmlLink?: string | null;
 };
 
-// Vivid palette — meetings violet, activities colored by their type, Google grey.
+// Vivid palette — meetings deep blue, Google Calendar Meets teal, activities by type, busy grey.
 const EVENT_COLOR: Record<string, { bg: string; text: string }> = {
   meeting: { bg: "#15367A", text: "#fff" },
+  googleMeet: { bg: "#0F766E", text: "#fff" },
   CALL: { bg: "#0EA5E9", text: "#fff" },
   EMAIL: { bg: "#EC4899", text: "#fff" },
   MEETING: { bg: "#F59E0B", text: "#fff" },
@@ -35,8 +38,14 @@ const EVENT_COLOR: Record<string, { bg: string; text: string }> = {
 
 function colorFor(e: CalEvent) {
   if (e.kind === "meeting") return EVENT_COLOR.meeting;
-  if (e.kind === "busy") return EVENT_COLOR.busy;
+  if (e.kind === "busy") return e.meetLink ? EVENT_COLOR.googleMeet : EVENT_COLOR.busy;
   return EVENT_COLOR[e.activityType || "TODO"] || EVENT_COLOR.TODO;
+}
+
+/** Convert an ISO instant to naive IST wall-clock string so FullCalendar renders exact IST under timeZone="UTC". */
+function toIstWallClock(iso: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso; // all-day event
+  return formatInTimeZone(new Date(iso), APP_TZ, "yyyy-MM-dd'T'HH:mm:ss");
 }
 
 export function CalendarView({
@@ -56,23 +65,32 @@ export function CalendarView({
     return {
       id: e.id,
       title: e.title,
-      start: e.start,
-      end: e.end,
+      start: toIstWallClock(e.start),
+      end: toIstWallClock(e.end),
       backgroundColor: c.bg,
       borderColor: c.bg,
       textColor: c.text,
       editable: e.kind === "meeting",
-      extendedProps: { kind: e.kind, leadId: e.leadId, meetLink: e.meetLink },
+      extendedProps: { kind: e.kind, leadId: e.leadId, meetLink: e.meetLink, htmlLink: e.htmlLink },
     };
   });
 
   function onEventClick(arg: EventClickArg) {
-    const leadId = arg.event.extendedProps.leadId as string | undefined;
-    if (leadId) router.push(`/crm/leads/${leadId}`);
+    const targetLeadId = arg.event.extendedProps.leadId as string | undefined;
+    if (targetLeadId) {
+      router.push(`/crm/leads/${targetLeadId}`);
+      return;
+    }
+    const meetLink = arg.event.extendedProps.meetLink as string | undefined;
+    const htmlLink = arg.event.extendedProps.htmlLink as string | undefined;
+    const url = meetLink || htmlLink;
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
   }
 
   function onSelect(arg: DateSelectArg) {
-    setPresetStart(arg.start);
+    // FullCalendar uses timeZone="UTC" over IST wall-clock strings, so strip trailing Z and parse as IST.
+    const wall = arg.startStr.slice(0, 19);
+    setPresetStart(wall.includes("T") ? istToUtc(wall) : istToUtc(`${wall}T09:00:00`));
     setMeetOpen(true);
   }
 
@@ -85,6 +103,7 @@ export function CalendarView({
       </h1>
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <span className="flex items-center gap-1"><Dot c="#15367A" /> Meeting</span>
+        <span className="flex items-center gap-1"><Dot c="#0F766E" /> Google Meet (Calendar)</span>
         <span className="flex items-center gap-1"><Dot c="#0EA5E9" /> Call</span>
         <span className="flex items-center gap-1"><Dot c="#EC4899" /> Email</span>
         <span className="flex items-center gap-1"><Dot c="#F59E0B" /> Meeting activity</span>
@@ -103,20 +122,22 @@ export function CalendarView({
         plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
         initialView="timeGridWeek"
         headerToolbar={{ left: "prev,next today", center: "title", right: "dayGridMonth,timeGridWeek,timeGridDay" }}
-        timeZone={APP_TZ}
+        timeZone="UTC"
+        now={() => formatInTimeZone(new Date(), APP_TZ, "yyyy-MM-dd'T'HH:mm:ss")}
         selectable
         selectMirror
         nowIndicator
         expandRows
-        height="auto"
+        height={680}
         dayMaxEvents={false}
         dayMaxEventRows={false}
         slotEventOverlap={false}
         eventMinHeight={28}
         displayEventEnd
-        slotMinTime="07:00:00"
-        slotMaxTime="21:00:00"
-        allDaySlot={false}
+        slotMinTime="00:00:00"
+        slotMaxTime="24:00:00"
+        scrollTime="08:00:00"
+        allDaySlot
         eventTimeFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
         events={fcEvents}
         eventClick={onEventClick}
@@ -148,12 +169,23 @@ function Dot({ c }: { c: string }) {
 }
 
 function renderEvent(arg: { timeText: string; event: { title: string; extendedProps: Record<string, unknown> } }) {
-  const hasMeet = !!arg.event.extendedProps.meetLink;
+  const meetLink = arg.event.extendedProps.meetLink as string | null | undefined;
   return (
     <div className="flex flex-col gap-0.5 px-0.5 py-0.5 leading-tight">
-      <div className="flex items-center gap-1 text-[10px] font-semibold opacity-90">
-        {arg.timeText}
-        {hasMeet && <span title="Google Meet">🎥</span>}
+      <div className="flex items-center justify-between gap-1 text-[10px] font-semibold opacity-90">
+        <span>{arg.timeText}</span>
+        {meetLink && (
+          <a
+            href={meetLink}
+            target="_blank"
+            rel="noreferrer"
+            title="Join Google Meet"
+            onClick={(e) => e.stopPropagation()}
+            className="rounded bg-white/20 px-1 py-0.2 text-[9px] font-bold text-white hover:bg-white/30"
+          >
+            🎥 Join
+          </a>
+        )}
       </div>
       <div className="whitespace-normal break-words text-[11px] font-semibold">{arg.event.title}</div>
     </div>

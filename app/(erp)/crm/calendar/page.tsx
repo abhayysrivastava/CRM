@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser, resolveScope, hasExecPortal } from "@/lib/rbac";
+import { getCurrentUser, resolveScope, hasExecPortal, canAssignLead } from "@/lib/rbac";
 import { prisma } from "@/lib/db";
 import { parseSearchParams } from "@/lib/leads/search";
 import { getStagesLite, getSalespeople, getSavedFilters } from "@/lib/queries/meta";
@@ -20,15 +20,31 @@ export default async function CalendarPage({
   const scope = await resolveScope(user);
   const leadScope = scope.all ? {} : { salespersonId: { in: scope.userIds } };
 
-  const rangeStart = new Date(Date.now() - 14 * 86400000);
-  const rangeEnd = new Date(Date.now() + 60 * 86400000);
+  const rangeStart = new Date(Date.now() - 30 * 86400000);
+  const rangeEnd = new Date(Date.now() + 90 * 86400000);
+
+  const teamUsers = scope.all
+    ? []
+    : await prisma.user.findMany({
+        where: { id: { in: scope.userIds } },
+        select: { email: true },
+      });
+  const teamEmails = teamUsers.map((u) => u.email).filter(Boolean);
 
   const [meetings, activities, stages, salespeople, savedFilters, leads] = await Promise.all([
     prisma.meeting.findMany({
       where: {
         status: { not: "CANCELLED" },
         start: { gte: rangeStart, lte: rangeEnd },
-        ...(scope.all ? {} : { lead: { salespersonId: { in: scope.userIds } } }),
+        ...(scope.all
+          ? {}
+          : {
+              OR: [
+                { lead: { salespersonId: { in: scope.userIds } } },
+                { organizerId: { in: scope.userIds } },
+                ...(teamEmails.length ? [{ attendees: { hasSome: teamEmails } }] : []),
+              ],
+            }),
       },
       include: { lead: { select: { name: true } } },
     }),
@@ -74,7 +90,15 @@ export default async function CalendarPage({
     const linkedIds = new Set(meetings.map((m) => m.googleEventId).filter(Boolean));
     for (const b of busy) {
       if (linkedIds.has(b.id)) continue; // avoid double-rendering CRM meetings
-      events.push({ id: `g-${b.id}`, title: b.summary, start: b.start, end: b.end, kind: "busy" });
+      events.push({
+        id: `g-${b.id}`,
+        title: b.summary,
+        start: b.start,
+        end: b.end,
+        kind: "busy",
+        meetLink: b.meetLink,
+        htmlLink: b.htmlLink,
+      });
     }
   } catch {
     // not connected / token issue — skip overlay silently
@@ -89,6 +113,7 @@ export default async function CalendarPage({
       savedFilters={savedFilters}
       stages={stages}
       salespeople={salespeople}
+      canAssign={canAssignLead(user.role)}
     >
       <CalendarView events={events} leads={leads} />
     </ViewShell>
