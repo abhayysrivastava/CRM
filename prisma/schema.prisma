@@ -140,9 +140,14 @@ model User {
   calendarSyncToken      String?  @db.Text
   gmailConnected         Boolean  @default(false)
   calendarConnected      Boolean  @default(false)
+  sheetsConnected        Boolean  @default(false)
+  backupSheetId          String?
+  backupSheetUrl         String?
+  backupSheetWebhookUrl  String?  @db.Text
   needsReconnect         Boolean  @default(false)
   lastGmailSyncAt        DateTime?
   lastCalendarSyncAt     DateTime?
+  lastSheetSyncAt        DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

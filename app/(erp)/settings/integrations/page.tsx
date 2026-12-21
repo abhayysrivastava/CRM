@@ -24,9 +24,14 @@ export default async function IntegrationsPage({
         email: u.email,
         gmailConnected: u.gmailConnected,
         calendarConnected: u.calendarConnected,
+        sheetsConnected: u.sheetsConnected,
+        backupSheetId: u.backupSheetId,
+        backupSheetUrl: u.backupSheetUrl,
+        backupSheetWebhookUrl: u.backupSheetWebhookUrl,
         needsReconnect: u.needsReconnect,
         lastGmailSyncAt: u.lastGmailSyncAt?.toISOString() ?? null,
         lastCalendarSyncAt: u.lastCalendarSyncAt?.toISOString() ?? null,
+        lastSheetSyncAt: u.lastSheetSyncAt?.toISOString() ?? null,
       }}
     />
   );

@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
     await runAutomations({ kind: "ON_CREATE", lead, actorId: user.id });
 
     // Non-blocking Google Sheets backup right after lead save
-    triggerLeadSheetBackup(lead);
+    triggerLeadSheetBackup(lead, user.id);
 
     return NextResponse.json({ ok: true, id: lead.id, lead }, { status: 201 });
   } catch (err) {

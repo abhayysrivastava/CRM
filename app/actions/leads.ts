@@ -102,7 +102,7 @@ export async function createLead(input: unknown): Promise<ActionResult<{ id: str
 
     await ensureDefaultChecklist(lead.id);
     await runAutomations({ kind: "ON_CREATE", lead, actorId: user.id });
-    triggerLeadSheetBackup(lead);
+    triggerLeadSheetBackup(lead, user.id);
 
     revalidatePath("/crm/pipeline");
     revalidatePath("/crm/leads");
@@ -260,7 +260,7 @@ export async function importLeads(input: {
           },
         });
         await ensureDefaultChecklist(created.id);
-        triggerLeadSheetBackup(created);
+        triggerLeadSheetBackup(created, user.id);
         summary.created++;
         // record keys so later rows in the same file dedupe against this one
         if (input.skipDuplicates) {

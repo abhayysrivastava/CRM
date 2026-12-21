@@ -65,7 +65,7 @@ export async function withGoogle<T>(
     if (String(code).includes("invalid_grant")) {
       await prisma.user.update({
         where: { id: userId },
-        data: { needsReconnect: true, gmailConnected: false, calendarConnected: false },
+        data: { needsReconnect: true, gmailConnected: false, calendarConnected: false, sheetsConnected: false },
       });
       throw new GoogleNotConnectedError(userId);
     }

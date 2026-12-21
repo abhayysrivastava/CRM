@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/rbac";
 import { prisma } from "@/lib/db";
 import { encrypt } from "@/lib/crypto";
 import { connectClient } from "@/lib/google/oauth";
-import { hasGmail, hasCalendar } from "@/lib/google/scopes";
+import { hasGmail, hasCalendar, hasSheets } from "@/lib/google/scopes";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +36,7 @@ export async function GET(req: Request) {
     const data: Record<string, unknown> = {
       gmailConnected: hasGmail(scope),
       calendarConnected: hasCalendar(scope),
+      sheetsConnected: hasSheets(scope),
       needsReconnect: false,
     };
     if (tokens.refresh_token) {
