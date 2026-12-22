@@ -126,6 +126,8 @@ model User {
   email                  String   @unique
   emailVerified          DateTime?
   image                  String?
+  avatarData             Bytes?
+  avatarMime             String?
   role                   Role     @default(TEAM)
   color                  Int      @default(5) // avatar + calendar colour index 0-11
   passwordHash           String?  @db.Text // scrypt hash for username/password login

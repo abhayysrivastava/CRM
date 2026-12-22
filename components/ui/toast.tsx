@@ -64,7 +64,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <Ctx.Provider value={{ toast }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[100] flex w-80 flex-col gap-2">
+      <div
+        className="pointer-events-none fixed right-3 top-14 z-[9999] flex w-[calc(100vw-1.5rem)] max-w-sm flex-col gap-2 sm:right-4 sm:top-16"
+        aria-live="polite"
+      >
         {toasts.map((t) => (
           <div
             key={t.id}
@@ -83,7 +86,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               }
             }}
             className={cn(
-              "animate-slide-in flex items-start gap-2 rounded-o border border-gray-200 border-l-4 bg-white p-3 shadow-toast transition",
+              "pointer-events-auto animate-slide-in flex items-start gap-2 rounded-o border border-gray-200 border-l-4 bg-white p-3 shadow-toast transition",
               t.href && "cursor-pointer hover:bg-gray-50"
             )}
             style={{ borderLeftColor: BORDER[t.kind] }}

@@ -1,47 +1,18 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Camera, Trash2, Loader2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { useToast } from "@/components/ui/toast";
 import { Hl } from "@/components/brand/Highlight";
-import { setProfilePicture, removeProfilePicture } from "@/app/actions/account";
+import { removeProfilePicture } from "@/app/actions/account";
 import { PersonalMetricsWidget } from "@/components/crm/PersonalMetricsWidget";
 import type { PersonalMetrics } from "@/lib/queries/personalMetrics";
 
-const MAX_BYTES = 8 * 1024 * 1024; // 8 MiB
-
-async function presignAvatar(file: File): Promise<{ key: string; uploadUrl: string; contentType: string }> {
-  const res = await fetch("/api/avatar/upload", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fileName: file.name, fileType: file.type, size: file.size }),
-  });
-  if (!res.ok) {
-    let msg = "Could not start the upload.";
-    try {
-      msg = (await res.json()).error || msg;
-    } catch {
-      /* keep default */
-    }
-    throw new Error(msg);
-  }
-  return res.json();
-}
-
-function putFile(uploadUrl: string, file: File, contentType: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", uploadUrl);
-    xhr.setRequestHeader("Content-Type", contentType || file.type || "application/octet-stream");
-    xhr.onload = () =>
-      xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Upload failed (${xhr.status}).`));
-    xhr.onerror = () => reject(new Error("Network error during upload."));
-    xhr.send(file);
-  });
-}
+const MAX_BYTES = 5 * 1024 * 1024; // 5 MiB
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export function ProfileClient({
   userId,
@@ -66,29 +37,66 @@ export function ProfileClient({
   const [busy, setBusy] = useState(false);
   const [removing, startRemove] = useTransition();
 
+  useEffect(() => {
+    setCurrent(image);
+  }, [image]);
+
   async function onPick(file: File | undefined) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      toast({ kind: "danger", title: "Not an image", message: "Please choose an image file." });
+
+    const mime = (file.type || "").toLowerCase();
+    const extOk = /\.(jpe?g|png|webp)$/i.test(file.name);
+    if (!ALLOWED_TYPES.has(mime) && !extOk) {
+      toast({
+        kind: "danger",
+        title: "Unsupported file type",
+        message: "Please choose a JPEG, PNG, or WebP image.",
+      });
+      if (fileRef.current) fileRef.current.value = "";
       return;
     }
+
     if (file.size > MAX_BYTES) {
-      toast({ kind: "danger", title: "Image too large", message: "Please choose an image under 8 MB." });
+      toast({
+        kind: "danger",
+        title: "Image too large",
+        message: "Please choose an image up to 5 MB.",
+      });
+      if (fileRef.current) fileRef.current.value = "";
       return;
     }
+
     setBusy(true);
     try {
-      const pre = await presignAvatar(file);
-      await putFile(pre.uploadUrl, file, pre.contentType);
-      const res = await setProfilePicture({ key: pre.key, fileType: file.type || "image/*" });
-      if (!res.ok) throw new Error(res.error);
-      // cache-bust so the <img> reloads immediately
-      setCurrent(`${res.data!.image}?v=${Date.now()}`);
-      await update(); // refresh the JWT so the navbar avatar updates too
+      const formData = new FormData();
+      formData.append("file", file);
+
+      // Do NOT set Content-Type manually so the browser sets the multipart boundary automatically.
+      const res = await fetch("/api/avatar/upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        image?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !data.image) {
+        throw new Error(data.error || `Upload failed (HTTP ${res.status}).`);
+      }
+
+      setCurrent(data.image);
+      await update({ image: data.image });
       router.refresh();
       toast({ title: "Profile picture updated" });
     } catch (err) {
-      toast({ kind: "danger", title: "Upload failed", message: (err as Error).message });
+      toast({
+        kind: "danger",
+        title: "Upload failed",
+        message: (err as Error).message || "Could not upload profile picture.",
+      });
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -103,7 +111,7 @@ export function ProfileClient({
         return;
       }
       setCurrent(null);
-      await update();
+      await update({ image: null });
       router.refresh();
       toast({ title: "Profile picture removed" });
     });
@@ -137,7 +145,7 @@ export function ProfileClient({
               <input
                 ref={fileRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 className="hidden"
                 onChange={(e) => onPick(e.target.files?.[0])}
               />
@@ -154,8 +162,8 @@ export function ProfileClient({
         </div>
 
         <p className="mt-4 text-sm text-gray-400">
-          JPG, PNG, GIF or WebP up to 8 MB. Your photo is visible to everyone in the CRM — on chat,
-          the pipeline and reports.
+          JPEG, PNG, or WebP up to 5 MB. Your photo updates immediately across the CRM — in the navbar,
+          chat, pipeline, and leads.
         </p>
       </div>
 

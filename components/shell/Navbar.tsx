@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { signOut } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { ChevronDown, LogOut, Settings, KeyRound, Plug, BarChart3, Users, UserCircle, GitBranch, Mail } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { RoleBadge } from "@/components/ui/RoleBadge";
@@ -41,7 +41,10 @@ export function Navbar({
   initialLatestUpdateId?: string | null;
 }) {
   const pathname = usePathname();
+  const { data: sessionData } = useSession();
   const isActive = (href: string) => pathname.startsWith(href);
+  const activeAvatar =
+    sessionData?.user && "image" in sessionData.user ? (sessionData.user.image ?? null) : user.image;
   // CEO/COO don't manage leads — hide the pipeline/leads/activities surfaces.
   const execPortal = hasExecPortal(user.role);
 
@@ -146,7 +149,7 @@ export function Navbar({
 
         <Menu>
           <MenuTrigger className="flex items-center gap-1.5 rounded px-2 py-1 hover:bg-white/10 data-[state=open]:bg-white/10">
-            <Avatar name={user.name} email={user.email} image={user.image} color={user.color} size={26} />
+            <Avatar name={user.name} email={user.email} image={activeAvatar} color={user.color} size={26} />
             <span className="hidden text-md md:inline">{user.name || user.email}</span>
             <RoleBadge role={user.role} size="xs" onDark className="hidden shadow-sm ring-1 ring-white/40 lg:inline-flex" />
             <ChevronDown size={14} />

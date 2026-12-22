@@ -1,43 +1,75 @@
-// Attachment storage abstraction.
+// Attachment and avatar storage abstraction.
 //
-// Production (serverless, e.g. Vercel/Netlify): Cloudflare R2 via presigned URLs,
-// so the browser uploads/downloads DIRECTLY to R2 and large files never pass
-// through a serverless function (which caps request bodies and run time).
-//
-// Local dev (no R2 env): falls back to disk under /storage/dm, served by the
-// local blob route. The client flow (get URL -> PUT -> confirm) is identical,
-// so nothing platform-specific leaks into the UI.
+// Production (Cloudflare R2 when configured): server-side upload via aws4fetch
+// (no browser CORS needed) + presigned GET or public R2 URL.
+// Fallback: local disk (public/uploads/avatars + storage/dm) or Neon Postgres for
+// avatars on read-only serverless runtimes when R2 isn't configured.
 import { AwsClient } from "aws4fetch";
 
 export const DM_MAX_BYTES = 1024 * 1024 * 1024; // 1 GiB
 
-const R2_ENDPOINT = process.env.R2_ENDPOINT; // https://<accountid>.r2.cloudflarestorage.com
-const R2_BUCKET = process.env.R2_BUCKET;
-const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID;
-const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY;
+function getR2Config() {
+  const accountId = process.env.R2_ACCOUNT_ID?.trim();
+  const endpoint =
+    process.env.R2_ENDPOINT?.trim() ||
+    (accountId ? `https://${accountId}.r2.cloudflarestorage.com` : "");
+  const bucket = process.env.R2_BUCKET?.trim() || process.env.R2_BUCKET_NAME?.trim() || "";
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim() || "";
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim() || "";
+  const publicUrl = process.env.R2_PUBLIC_URL?.trim().replace(/\/$/, "") || "";
+  return { endpoint, bucket, accessKeyId, secretAccessKey, publicUrl };
+}
 
-/** True when R2 is configured (production). Otherwise we use local disk. */
+/** True when R2 credentials and bucket are configured. Otherwise uses local/DB fallback. */
 export function blobConfigured(): boolean {
-  return Boolean(R2_ENDPOINT && R2_BUCKET && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY);
+  const cfg = getR2Config();
+  return Boolean(cfg.endpoint && cfg.bucket && cfg.accessKeyId && cfg.secretAccessKey);
 }
 
 function client(): AwsClient {
+  const cfg = getR2Config();
   return new AwsClient({
-    accessKeyId: R2_ACCESS_KEY_ID!,
-    secretAccessKey: R2_SECRET_ACCESS_KEY!,
+    accessKeyId: cfg.accessKeyId,
+    secretAccessKey: cfg.secretAccessKey,
     service: "s3",
     region: "auto",
   });
 }
 
 function objectUrl(key: string): string {
-  return `${R2_ENDPOINT!.replace(/\/$/, "")}/${R2_BUCKET}/${encodeURIComponent(key)}`;
+  const cfg = getR2Config();
+  return `${cfg.endpoint.replace(/\/$/, "")}/${cfg.bucket}/${encodeURIComponent(key)}`;
+}
+
+export function publicObjectUrl(key: string): string | null {
+  const cfg = getR2Config();
+  if (!cfg.publicUrl) return null;
+  return `${cfg.publicUrl}/${encodeURIComponent(key)}`;
+}
+
+/** Upload a buffer straight from the Node server to R2 (avoids browser CORS issues). */
+export async function putObject(
+  key: string,
+  body: Buffer | Uint8Array,
+  contentType: string
+): Promise<void> {
+  const payload = body instanceof Uint8Array ? body : new Uint8Array(body);
+  const signed = await client().sign(
+    new Request(objectUrl(key), {
+      method: "PUT",
+      headers: { "Content-Type": contentType },
+      body: payload as unknown as BodyInit,
+    })
+  );
+  const res = await fetch(signed);
+  if (!res.ok) {
+    const msg = await res.text().catch(() => "");
+    throw new Error(`R2 upload failed (HTTP ${res.status})${msg ? `: ${msg.slice(0, 200)}` : ""}`);
+  }
 }
 
 /**
- * A presigned PUT URL the browser uploads the raw file to (R2 mode only).
- * Only `host` is signed, so the browser may send Content-Type as an unsigned
- * header — R2 stores it — without risking a signature mismatch.
+ * A presigned PUT URL the browser uploads large files directly to (R2 mode only).
  */
 export async function presignPut(key: string, _contentType: string, expiresSec = 900): Promise<string> {
   const url = new URL(objectUrl(key));
@@ -72,12 +104,12 @@ export async function headSize(key: string): Promise<number | null> {
   return Number.isFinite(len) ? len : null;
 }
 
-/** Delete an object (used to clean up an over-limit upload). Best-effort. */
+/** Delete an object (used when replacing/deleting files). Best-effort; never throws. */
 export async function deleteObject(key: string): Promise<void> {
   try {
     const signed = await client().sign(new Request(objectUrl(key), { method: "DELETE" }));
     await fetch(signed);
-  } catch {
-    /* best-effort */
+  } catch (err) {
+    console.warn("[blob] Failed to delete R2 object", key, err instanceof Error ? err.message : err);
   }
 }

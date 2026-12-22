@@ -8,10 +8,24 @@ export function storageDir(sub: string): string {
   return dir;
 }
 
+/** Public uploads folder for locally stored avatars served directly by Next.js. */
+export function publicAvatarDir(): string {
+  const dir = path.join(process.cwd(), "public", "uploads", "avatars");
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
 /** Absolute path for a stored key within an area. Guards against path traversal. */
 export function filePath(sub: string, key: string): string {
   const dir = storageDir(sub);
   const full = path.join(dir, path.basename(key)); // basename strips any ../ segments
+  if (path.dirname(full) !== dir) throw new Error("invalid key");
+  return full;
+}
+
+export function publicAvatarFilePath(key: string): string {
+  const dir = publicAvatarDir();
+  const full = path.join(dir, path.basename(key));
   if (path.dirname(full) !== dir) throw new Error("invalid key");
   return full;
 }
@@ -32,4 +46,4 @@ export function avatarFilePath(key: string): string {
 }
 
 export const DM_MAX_BYTES = 1024 * 1024 * 1024; // 1 GiB
-export const AVATAR_MAX_BYTES = 8 * 1024 * 1024; // 8 MiB
+export const AVATAR_MAX_BYTES = 5 * 1024 * 1024; // 5 MiB

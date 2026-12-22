@@ -54,7 +54,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt" },
   callbacks: {
     ...authConfig.callbacks,
-    async jwt({ token, user, trigger }) {
+    async jwt({ token, user, trigger, session }) {
       // On sign-in `user` is the adapter user; re-read from DB so the role set
       // by events.signIn (ADMIN for new users) is reflected immediately.
       if (user?.id) {
@@ -63,6 +63,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.role = db?.role ?? "TEAM";
         token.color = db?.color ?? 5;
         token.teamId = db?.teamId ?? null;
+        token.name = db?.name ?? user.name ?? null;
+        token.picture = db?.image ?? null;
       }
       // Refresh role/color/team (and name/picture) from DB when the session is
       // updated — e.g. after the user changes their profile picture.
@@ -75,6 +77,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.name = db.name ?? token.name;
           token.picture = db.image ?? null;
         }
+        if (session && typeof session === "object" && "image" in session) {
+          token.picture = (session as { image?: string | null }).image ?? null;
+        }
       }
       return token;
     },
@@ -84,6 +89,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.role = (token.role as Role) ?? "TEAM";
         session.user.color = (token.color as number) ?? 5;
         session.user.teamId = (token.teamId as string | null) ?? null;
+        session.user.image = (token.picture as string | null | undefined) ?? null;
       }
       return session;
     },

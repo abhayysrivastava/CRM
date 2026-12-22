@@ -79,6 +79,7 @@ export async function getCrmPulse(userId: string): Promise<CrmPulse> {
             COALESCE((SELECT MAX("updatedAt") FROM "CallLog"), 'epoch'::timestamptz),
             COALESCE((SELECT MAX("updatedAt") FROM "Meeting"), 'epoch'::timestamptz),
             COALESCE((SELECT MAX("updatedAt") FROM "LeadChecklistItem"), 'epoch'::timestamptz),
+            COALESCE((SELECT MAX("updatedAt") FROM "User"), 'epoch'::timestamptz),
             COALESCE((SELECT MAX("createdAt") FROM "Message"), 'epoch'::timestamptz)
           ))::text,
           (SELECT COUNT(*)::int FROM "Lead"),
