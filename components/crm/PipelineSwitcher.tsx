@@ -6,6 +6,7 @@ import { ChevronDown, GitBranch, Plus, Pencil, Trash2, Check, Lock, Users, Check
 import { Menu, MenuTrigger, MenuContent, MenuItem, MenuLabel, MenuSeparator } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 import { createPipeline, renamePipeline, deletePipeline } from "@/app/actions/pipelines";
+import { usePipelineFilters } from "@/components/crm/PipelineFilterContext";
 import type { PipelineLite } from "@/lib/queries/pipelines";
 
 export function PipelineSwitcher({
@@ -27,28 +28,19 @@ export function PipelineSwitcher({
   const mine = pipelines.filter((p) => p.isMine && !p.isDefault);
   const others = pipelines.filter((p) => !p.isMine && !p.isDefault);
 
+  const {
+    salespersonId: activeSalesperson,
+    checklist: activeChecklist,
+    setSalespersonId,
+    setChecklist,
+    clearFilters,
+  } = usePipelineFilters();
+
   function go(id: string) {
     const params = new URLSearchParams(sp.toString());
     params.set("pipeline", id);
     router.push(`${pathname}?${params.toString()}`);
   }
-
-  function updateQuery(key: "salespersonId" | "checklist", value: string) {
-    const params = new URLSearchParams(sp.toString());
-    if (value) params.set(key, value);
-    else params.delete(key);
-    router.push(`${pathname}?${params.toString()}`);
-  }
-
-  function clearPipelineFilters() {
-    const params = new URLSearchParams(sp.toString());
-    params.delete("salespersonId");
-    params.delete("checklist");
-    router.push(`${pathname}?${params.toString()}`);
-  }
-
-  const activeSalesperson = sp.get("salespersonId") || "";
-  const activeChecklist = sp.get("checklist") || "";
 
   function onNew() {
     const name = prompt("Name your new pipeline");
@@ -157,7 +149,7 @@ export function PipelineSwitcher({
               aria-label="Filter by salesperson"
               className="bg-transparent text-xs font-medium text-gray-700 outline-none"
               value={activeSalesperson}
-              onChange={(e) => updateQuery("salespersonId", e.target.value)}
+              onChange={(e) => setSalespersonId(e.target.value)}
             >
               <option value="">All Salespeople</option>
               <option value="__unassigned__">(Unassigned)</option>
@@ -176,7 +168,7 @@ export function PipelineSwitcher({
             aria-label="Filter by checklist status"
             className="bg-transparent text-xs font-medium text-gray-700 outline-none"
             value={activeChecklist}
-            onChange={(e) => updateQuery("checklist", e.target.value)}
+            onChange={(e) => setChecklist(e.target.value)}
           >
             <option value="">All Checklists</option>
             <option value="complete">Checklist Complete</option>
@@ -188,7 +180,7 @@ export function PipelineSwitcher({
         {(activeSalesperson || activeChecklist) && (
           <button
             type="button"
-            onClick={clearPipelineFilters}
+            onClick={clearFilters}
             className="inline-flex items-center gap-1 rounded-o px-1.5 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-700"
             title="Clear salesperson & checklist filters"
           >

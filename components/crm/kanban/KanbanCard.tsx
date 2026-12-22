@@ -1,8 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Phone, CalendarClock } from "lucide-react";
 import type { LeadCard } from "@/lib/leads/data";
+import { usePipelineFilters } from "@/components/crm/PipelineFilterContext";
 import { PriorityStars, TagPill } from "@/components/crm/bits";
 import { ActivityPopover } from "@/components/crm/ActivityPopover";
 import { ChecklistPopover } from "@/components/crm/ChecklistPopover";
@@ -23,10 +24,21 @@ export function KanbanCard({
   currentUserId?: string;
 }) {
   const router = useRouter();
+  const sp = useSearchParams();
+  const { salespersonId, checklist } = usePipelineFilters();
+
+  function openLead() {
+    if (overlay) return;
+    const params = new URLSearchParams(sp.toString());
+    if (salespersonId) params.set("salespersonId", salespersonId);
+    if (checklist) params.set("checklist", checklist);
+    const qs = params.toString();
+    router.push(qs ? `/crm/leads/${card.id}?${qs}` : `/crm/leads/${card.id}`);
+  }
 
   return (
     <div
-      onClick={() => !overlay && router.push(`/crm/leads/${card.id}`)}
+      onClick={openLead}
       className="group relative cursor-pointer overflow-hidden rounded-2xl border-[1.5px] border-[#ebe6f8] bg-white shadow-card transition-all hover:-translate-y-0.5 hover:shadow-card-hover"
     >
       {card.color > 0 && (

@@ -44,6 +44,8 @@ export function ListView({
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
+  const spRaw = sp.toString();
+  const spString = spRaw ? `?${spRaw}` : "";
   const { toast } = useToast();
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -180,7 +182,7 @@ export function ListView({
         </thead>
         <tbody>
           {groups.map((g) => (
-            <GroupBlock key={g.key} group={g} selected={selected} toggle={toggle} onDelete={doDelete} />
+            <GroupBlock key={g.key} group={g} selected={selected} toggle={toggle} onDelete={doDelete} spString={spString} />
           ))}
           {rows.length === 0 && (
             <tr>
@@ -210,11 +212,13 @@ function GroupBlock({
   selected,
   toggle,
   onDelete,
+  spString,
 }: {
   group: Group;
   selected: Set<string>;
   toggle: (id: string) => void;
   onDelete: (ids: string[]) => void;
+  spString: string;
 }) {
   const [open, setOpen] = useState(true);
   const grouped = group.key !== "__all__";
@@ -239,7 +243,7 @@ function GroupBlock({
               <input type="checkbox" checked={selected.has(r.id)} onChange={() => toggle(r.id)} />
             </td>
             <td className="px-2 py-2.5">
-              <Link href={`/crm/leads/${r.id}`} className="font-bold text-gray-900 hover:text-brand">
+              <Link href={`/crm/leads/${r.id}${spString}`} className="font-bold text-gray-900 hover:text-brand">
                 {r.name}
               </Link>
               {r.tags.length > 0 && (

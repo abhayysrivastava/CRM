@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
+import { useState, useTransition, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors,
@@ -12,6 +12,7 @@ import { KanbanCard } from "./KanbanCard";
 import { QuickCreate } from "./QuickCreate";
 import { ActivityProgressBar } from "@/components/crm/bits";
 import { LostReasonDialog } from "@/components/crm/LostReasonDialog";
+import { usePipelineFilters } from "@/components/crm/PipelineFilterContext";
 import { Menu, MenuTrigger, MenuContent, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { formatINRCompact, cn } from "@/lib/utils";
 import { changeStage, markLeadWon, deleteLeads } from "@/app/actions/leads";
@@ -40,12 +41,41 @@ export function KanbanBoard({
   const [quickOpen, setQuickOpen] = useState<string | null>(null);
   const [wonCardId, setWonCardId] = useState<string | null>(null);
   const [lostLeadId, setLostLeadId] = useState<string | null>(null);
+  const { salespersonId, checklist } = usePipelineFilters();
 
   // resync with fresh server data when not mid-drag
   useEffect(() => {
     if (!activeCard) setColumns(initial);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initial]);
+
+  const visibleColumns = useMemo(() => {
+    if (!salespersonId && !checklist) return columns;
+    return columns.map((col) => {
+      const leads = col.leads.filter((card) => {
+        if (salespersonId === "__unassigned__") {
+          if (card.salesperson !== null) return false;
+        } else if (salespersonId) {
+          if (card.salesperson?.id !== salespersonId) return false;
+        }
+        if (checklist === "complete") {
+          if (!(card.checklistTotal > 0 && card.checklistDone === card.checklistTotal)) return false;
+        } else if (checklist === "incomplete") {
+          if (!(card.checklistTotal > 0 && card.checklistDone < card.checklistTotal)) return false;
+        } else if (checklist === "none") {
+          if (card.checklistTotal !== 0) return false;
+        }
+        return true;
+      });
+      const progress = { planned: 0, today: 0, overdue: 0, none: 0 };
+      let totalRevenue = 0;
+      for (const l of leads) {
+        totalRevenue += l.expectedRevenue;
+        progress[l.activityState]++;
+      }
+      return { ...col, leads, count: leads.length, totalRevenue, progress };
+    });
+  }, [columns, salespersonId, checklist]);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -131,7 +161,7 @@ export function KanbanBoard({
     <>
       <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd}>
         <div className="flex h-full gap-2 overflow-x-auto px-3 py-3">
-          {columns.map((col) => (
+          {visibleColumns.map((col) => (
             <Column
               key={col.stage.id}
               col={col}
